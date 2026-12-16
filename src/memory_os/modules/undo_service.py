@@ -9,7 +9,7 @@ from memory_os.core.interfaces import IMemoryOSConfig
 from memory_os.core.patch import RelationPatch, RelationPatchStore
 from memory_os.core.repository import MemoryRepository
 from memory_os.core.storage import FileSystemMemoryStorage
-from memory_os.core.timecode import now_local_iso
+from memory_os.core.config import now_local_iso
 
 
 class UndoService:

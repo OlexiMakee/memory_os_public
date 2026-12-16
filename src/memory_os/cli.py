@@ -17,18 +17,12 @@ if str(ROOT) not in sys.path:
 
 UTC = timezone.utc
 
-from memory_os.cli_groups.agent_cmds import cmd_task, cmd_plan, cmd_dispatch, cmd_comm, cmd_handoff, cmd_agent_registry, cmd_agent_manager, cmd_agent_run, cmd_swarm_send, cmd_swarm_watch
-from memory_os.cli_groups.memory_cmds import cmd_snapshot, cmd_ingest, cmd_change_size, cmd_compact, cmd_sync, cmd_compress, cmd_link_infer, cmd_prune, cmd_transition, cmd_graph_map, cmd_query, cmd_backlinks, cmd_memory_browse, cmd_memory_write, cmd_memory_log, cmd_memory_show, cmd_memory_revert, cmd_memory_normalize_timecodes, cmd_memory_health, cmd_memory_curate, cmd_memory_dedup_candidates, cmd_memory_merge_preview, cmd_memory_merge_apply, cmd_unlinked, cmd_stats, cmd_rag, cmd_ingest_transcript, cmd_search, cmd_db_optimize, cmd_export_obsidian
-from memory_os.cli_groups.system_cmds import cmd_init, cmd_integrate, cmd_audit, cmd_switch_space, cmd_check_updates, cmd_validate, cmd_daemon, cmd_ls, cmd_install, cmd_workspace, cmd_zellij, cmd_run_daemon_blocking, cmd_monitor, cmd_ui, cmd_resources, cmd_storage, cmd_telemetry, cmd_git_commit_safe, cmd_release_check, _print_workspace_runtime_doctor, cmd_doctor, cmd_killall, cmd_undo
-from memory_os.cli_groups.llm_cmds import (cmd_models, cmd_quantize, cmd_eval, cmd_route, cmd_budget, cmd_adapters_audit, cmd_mcp, cmd_run, cmd_provider, cmd_prompt, cmd_compile_prompt)
-from memory_os.cli_groups.persona_cmds import (cmd_idea, cmd_persona_sync, cmd_persona)
+from memory_os.cli_groups.task_cmds import cmd_task, cmd_plan, cmd_dispatch, cmd_comm, cmd_handoff
+from memory_os.cli_groups.memory_cmds import cmd_snapshot, cmd_change_size, cmd_compact, cmd_sync, cmd_compress, cmd_link_infer, cmd_prune, cmd_transition, cmd_graph_map, cmd_query, cmd_backlinks, cmd_memory_browse, cmd_memory_write, cmd_memory_log, cmd_memory_show, cmd_memory_revert, cmd_memory_health, cmd_memory_curate, cmd_memory_dedup_candidates, cmd_memory_merge_preview, cmd_memory_merge_apply, cmd_unlinked, cmd_stats, cmd_rag, cmd_ingest_transcript, cmd_search, cmd_db_optimize
+from memory_os.cli_groups.system_cmds import cmd_init, cmd_integrate, cmd_audit, cmd_switch_space, cmd_check_updates, cmd_validate, cmd_daemon, cmd_run_daemon_blocking, cmd_monitor, cmd_ui, cmd_resources, cmd_storage, cmd_telemetry, cmd_git_commit_safe, cmd_release_check, cmd_doctor, cmd_undo
+from memory_os.cli_groups.llm_cmds import (cmd_idea, cmd_eval, cmd_route, cmd_budget, cmd_adapters_audit, cmd_mcp, cmd_run, cmd_provider, cmd_prompt, cmd_compile_prompt)
 from memory_os.cli_groups.spec_cmds import (cmd_workflows, cmd_spec, cmd_contract, cmd_context, cmd_evidence, cmd_security_scan, cmd_review_pack, cmd_codebase, cmd_triage, cmd_review, cmd_approve)
-from memory_os.cli_groups.lora_cmds import (cmd_lora_dataset_build, cmd_lora_script_render, cmd_lora_registry, cmd_lora_list)
-from memory_os.cli_groups.os_cmds import (cmd_analyze_os, cmd_linux, cmd_xfce, cmd_giant_scan)
-from memory_os.cli_groups.telegram_cmds import cmd_telegram_daemon, cmd_telegram_daemon_control
-from memory_os.cli_groups.tmux_cmds import (cmd_tmux)
-from memory_os.cli_groups.sync_cmds import (cmd_pipeline, cmd_linear_sync, cmd_notion_sync, cmd_gdrive_sync)
-from memory_os.cli_groups.misc_cmds import (cmd_observe, cmd_analytics, cmd_export_skills, cmd_skills)
+from memory_os.cli_groups.misc_cmds import (cmd_giant_scan, cmd_pipeline, cmd_export_skills, cmd_skills)
 
 
 # Load .env from the current working directory (the user's project root)
@@ -57,11 +51,10 @@ Step scale: 1 nano, 2 micro, 3 tiny, 4 little, 5 pretty little, 6 light mid,
 
 DEFAULT_AGENTS_BLOCK = """\n## Memory OS Integration
 
-- Read `agent_context/WORKFLOWS.md` before choosing task scope.
-- Route work through `product` or `memory_os`.
-- Use the 12-step scale from `nano` to `giant`.
-- For non-trivial feature work, run `python -m memory_os spec init "<title>"` and keep spec/plan/tasks traceable.
-- Run `python -m memory_os audit` before broad Memory OS changes.
+- Run `memory_os search "<topic>"` before making architectural or code changes.
+- Record durable decisions via `memory_os memory write --type fact --summary "<fact>"` and run `memory_os sync`.
+- For non-trivial feature work, run `memory_os spec init "<title>"` and keep spec/plan/tasks traceable.
+- Run `memory_os validate` and `memory_os security scan` before committing.
 """
 
 DEFAULT_WORKFLOW_TOMLS = {
@@ -87,7 +80,7 @@ step_min = 3
 step_max = 8
 level_min = 26
 level_max = 64
-model_policy = "codex"
+model_policy = "default"
 tools = ["search_memory", "validate_memory"]
 verification = ["test_run_required"]
 
@@ -259,10 +252,7 @@ format = "adr_proposal"
 
 
 
-try:
-    from memory_os.ide_grant_private import cmd_ide_grant
-except ImportError:
-    cmd_ide_grant = None
+
 
 
 
@@ -345,6 +335,11 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     init_parser = subparsers.add_parser("init", help="Create missing Memory OS control files.")
+    init_parser.add_argument(
+        "--with-workflows",
+        action="store_true",
+        help="Also scaffold optional workflows/*.toml and agent_context/WORKFLOWS.md.",
+    )
     init_parser.set_defaults(func=cmd_init)
 
     integrate_parser = subparsers.add_parser("integrate", help="Add minimal Memory OS agent instructions.")
@@ -369,20 +364,6 @@ def build_parser() -> argparse.ArgumentParser:
     snapshot_parser = subparsers.add_parser("snapshot", help="Build compact memory snapshot for this repo.")
     snapshot_parser.add_argument("--write", action="store_true", help="Write agent_context/memory_snapshot.json")
     snapshot_parser.set_defaults(func=cmd_snapshot)
-
-    quantize_parser = subparsers.add_parser("quantize", help="Quantize a task into the 12-step Memory OS scale.")
-    quantize_parser.add_argument("--task", required=True, help="Task description")
-    quantize_parser.add_argument("--risk", type=float, default=0.0)
-    quantize_parser.add_argument("--volume", type=float, default=0.0)
-    quantize_parser.add_argument("--uncertainty", type=float, default=0.0)
-    quantize_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    quantize_parser.set_defaults(func=cmd_quantize)
-
-    models_parser = subparsers.add_parser("models", help="Manage and recommend local models based on system hardware.")
-    models_subparsers = models_parser.add_subparsers(dest="models_action", required=True)
-    models_recommend_parser = models_subparsers.add_parser("recommend", help="Recommend local models that fit host hardware.")
-    models_recommend_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    models_recommend_parser.set_defaults(func=cmd_models)
 
     workflows_parser = subparsers.add_parser("workflows", help="Validate workflow TOML specs and build a manifest.")
     workflows_parser.add_argument("--format", choices={"json", "markdown"}, default="markdown")
@@ -549,131 +530,6 @@ def build_parser() -> argparse.ArgumentParser:
     idea_expand_parser.add_argument("--format", choices={"json", "markdown"}, default="markdown")
     idea_expand_parser.set_defaults(func=cmd_idea)
 
-    lora_parser = subparsers.add_parser(
-        "lora",
-        help="Build datasets and render training scripts for local LoRA skill adapters. "
-             "Offline only — actual training runs on separate GPU hardware, not here.",
-    )
-    lora_subparsers = lora_parser.add_subparsers(dest="lora_action", required=True)
-
-    lora_dataset_parser = lora_subparsers.add_parser("dataset", help="Dataset operations.")
-    lora_dataset_subparsers = lora_dataset_parser.add_subparsers(dest="lora_dataset_action", required=True)
-    lora_dataset_build_parser = lora_dataset_subparsers.add_parser(
-        "build", help="Build a TRL-ready JSONL dataset from task capsules and/or local documents."
-    )
-    lora_dataset_build_parser.add_argument("--adapter", required=True, help="Adapter name, e.g. 'memory', 'docs', 'terminal'.")
-    lora_dataset_build_parser.add_argument(
-        "--source", choices={"capsules", "sqlite", "docs", "action_router", "telegram", "responder"}, action="append", default=None,
-        help="Repeatable. 'capsules' = agent_context/task_capsules.jsonl, "
-             "'sqlite' = verified nodes already in memory_os.db (no new datastore), "
-             "'docs' = local files via --doc-root/--doc-glob, "
-             "'telegram' = real Telegram action-router conversations. Default: capsules.",
-    )
-    lora_dataset_build_parser.add_argument("--doc-root", default=None, help="Root directory to glob for --source docs/both (default: project root).")
-    lora_dataset_build_parser.add_argument("--doc-glob", action="append", default=None, help="Glob pattern relative to --doc-root (repeatable). Default: '**/*.md'.")
-    lora_dataset_build_parser.add_argument("--instruction", default="Summarize this document and extract any rules/facts worth remembering.")
-    lora_dataset_build_parser.add_argument("--system-prompt", default="You are a local Memory OS assistant.")
-    lora_dataset_build_parser.add_argument("--out", required=True, help="Output JSONL path, relative to project root.")
-    lora_dataset_build_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_dataset_build_parser.set_defaults(func=cmd_lora_dataset_build)
-
-    lora_script_parser = lora_subparsers.add_parser("script", help="Training script operations.")
-    lora_script_subparsers = lora_script_parser.add_subparsers(dest="lora_script_action", required=True)
-    lora_script_render_parser = lora_script_subparsers.add_parser(
-        "render", help="Render an Unsloth+TRL+PEFT training script for one adapter and register it."
-    )
-    lora_script_render_parser.add_argument("--adapter", required=True)
-    lora_script_render_parser.add_argument("--base-model", required=True, help="e.g. 'Qwen/Qwen3-8B'.")
-    lora_script_render_parser.add_argument("--dataset", required=True, help="Path to the JSONL built by 'lora dataset build'.")
-    lora_script_render_parser.add_argument("--output-dir", required=True, help="Where the training run (and final adapter) should be written, on the GPU machine.")
-    lora_script_render_parser.add_argument("--script-out", required=True, help="Where to write the rendered .py script, relative to project root.")
-    lora_script_render_parser.add_argument("--rank", type=int, default=16)
-    lora_script_render_parser.add_argument("--alpha", type=int, default=32)
-    lora_script_render_parser.add_argument("--epochs", type=int, default=3)
-    lora_script_render_parser.add_argument(
-        "--method", choices={"sft", "dpo", "grpo"}, default="sft",
-        help="'sft' (default) teaches output format/syntax. 'dpo' ranks chosen-vs-rejected "
-             "responses -- run as a second stage after an 'sft' adapter already trained. "
-             "'grpo' optimizes against a reward function the rendered script stubs as a TODO.",
-    )
-    lora_script_render_parser.add_argument("--description", default="")
-    lora_script_render_parser.add_argument(
-        "--role", choices={"action", "responder"}, default="action",
-        help="'action' feeds an agent_brain ActionBrain (terse JSON-only); 'responder' feeds a Responder (natural language).",
-    )
-    lora_script_render_parser.add_argument(
-        "--capability", action="append", default=None,
-        help="Repeatable. Declarative task tag this adapter covers, e.g. 'sql', 'uk_slang'. Not enforced anywhere yet.",
-    )
-    lora_script_render_parser.add_argument(
-        "--compatible-with", action="append", default=None,
-        help="Repeatable. Names of other adapters this one is known to combine safely with. Declarative only.",
-    )
-    lora_script_render_parser.add_argument(
-        "--incompatible-with", action="append", default=None,
-        help="Repeatable. Names of other adapters known to conflict with this one. Declarative only.",
-    )
-    lora_script_render_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_script_render_parser.set_defaults(func=cmd_lora_script_render)
-
-    lora_list_parser = lora_subparsers.add_parser("list", help="List registered LoRA adapters (current/promoted version per adapter).")
-    lora_list_parser.add_argument("--capability", default=None, help="Filter to adapters declaring this capability tag.")
-    lora_list_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_list_parser.set_defaults(func=cmd_lora_list)
-
-    lora_registry_parser = lora_subparsers.add_parser("registry", help="Inspect and promote/reject specific adapter versions.")
-    lora_registry_subparsers = lora_registry_parser.add_subparsers(dest="lora_registry_action", required=True)
-
-    lora_registry_versions_parser = lora_registry_subparsers.add_parser("versions", help="List every registered version of one adapter.")
-    lora_registry_versions_parser.add_argument("--adapter", required=True)
-    lora_registry_versions_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_registry_versions_parser.set_defaults(func=cmd_lora_registry)
-
-    lora_registry_promote_parser = lora_registry_subparsers.add_parser(
-        "promote", help="Make a candidate version the current one for an adapter — do this only after eval confirms it's better."
-    )
-    lora_registry_promote_parser.add_argument("--adapter", required=True)
-    lora_registry_promote_parser.add_argument("--version", required=True, help="e.g. v002 (from 'lora script render' or 'lora registry versions').")
-    lora_registry_promote_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_registry_promote_parser.set_defaults(func=cmd_lora_registry)
-
-    lora_registry_reject_parser = lora_registry_subparsers.add_parser("reject", help="Mark a candidate version as rejected — eval said it's worse.")
-    lora_registry_reject_parser.add_argument("--adapter", required=True)
-    lora_registry_reject_parser.add_argument("--version", required=True)
-    lora_registry_reject_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_registry_reject_parser.set_defaults(func=cmd_lora_registry)
-
-    lora_registry_metrics_parser = lora_registry_subparsers.add_parser(
-        "metrics", help="Attach post-eval metrics (accuracy, json_validity, latency_ms, ...) to a specific version."
-    )
-    lora_registry_metrics_parser.add_argument("--adapter", required=True)
-    lora_registry_metrics_parser.add_argument("--version", required=True)
-    lora_registry_metrics_parser.add_argument("--set", action="append", help="key=value, repeatable.")
-    lora_registry_metrics_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_registry_metrics_parser.set_defaults(func=cmd_lora_registry)
-
-    lora_registry_compatible_parser = lora_registry_subparsers.add_parser(
-        "compatible", help="Declarative check: do two adapters' declared compatible_with/incompatible_with lists allow combining them?"
-    )
-    lora_registry_compatible_parser.add_argument("--adapter-a", required=True, dest="adapter_a")
-    lora_registry_compatible_parser.add_argument("--adapter-b", required=True, dest="adapter_b")
-    lora_registry_compatible_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    lora_registry_compatible_parser.set_defaults(func=cmd_lora_registry)
-
-    agent_parser = subparsers.add_parser(
-        "agent",
-        help="Run the agent_brain Orchestrator (ActionBrain -> validated dispatch -> real executor). See docs/encyclopedia/agent_brain.md.",
-    )
-    agent_subparsers = agent_parser.add_subparsers(dest="agent_action", required=True)
-    agent_run_parser = agent_subparsers.add_parser(
-        "run", help="Propose one action for a task via LocalLLMActionBrain and execute it against this project's real memory graph."
-    )
-    agent_run_parser.add_argument("--task", required=True, help="Free-text task description.")
-    agent_run_parser.add_argument("--provider", default=None, help="Optional provider override (ollama, gemini, groq, openrouter, openai).")
-    agent_run_parser.add_argument("--model", default=None, help="Optional model override — point this at a trained action-LoRA's Ollama tag once one exists.")
-    agent_run_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    agent_run_parser.set_defaults(func=cmd_agent_run)
-
     route_parser = subparsers.add_parser("route", help="Route a task to a provider/model via LLMRouter (no network call).")
     route_parser.add_argument("--task", required=True, help="Free-text task description.")
     route_parser.add_argument("--format", choices={"json", "text"}, default="json")
@@ -700,45 +556,6 @@ def build_parser() -> argparse.ArgumentParser:
     adapters_audit_parser = adapters_subparsers.add_parser("audit", help="Report install status for every optional adapter.")
     adapters_audit_parser.add_argument("--format", choices={"json", "text"}, default="text")
     adapters_audit_parser.set_defaults(func=cmd_adapters_audit)
-
-    ingest_file_parser = subparsers.add_parser(
-        "ingest",
-        help="Convert an external document to Markdown via the optional MarkItDown adapter.",
-    )
-    ingest_subparsers = ingest_file_parser.add_subparsers(dest="ingest_action", required=True)
-    ingest_file_sub = ingest_subparsers.add_parser("file", help="Convert one local file (untrusted; no network fetch; no script execution).")
-    ingest_file_sub.add_argument("path", help="Local file path.")
-    ingest_file_sub.add_argument("--allow-outside-root", action="store_true", help="Explicitly permit reading a file outside the Memory OS workspace.")
-    ingest_file_sub.add_argument("--include-private", action="store_true", help="Explicitly permit files hidden by private/export-ignore policy.")
-    ingest_file_sub.add_argument("--write", action="store_true", help="Reserved for future persistence; conversion itself never writes to disk.")
-    ingest_file_sub.add_argument("--format", choices={"json", "text"}, default="text")
-    ingest_file_sub.set_defaults(func=cmd_ingest)
-
-    observe_parser = subparsers.add_parser("observe", help="OpenTelemetry-compatible export status/dry-run over bounded local telemetry.")
-    observe_subparsers = observe_parser.add_subparsers(dest="observe_action", required=True)
-    observe_status_parser = observe_subparsers.add_parser("status", help="Report OTel SDK availability (offline).")
-    observe_status_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    observe_status_parser.set_defaults(func=cmd_observe)
-    observe_export_parser = observe_subparsers.add_parser("export", help="Export bounded telemetry to OTel spans/metrics (dry-run by default).")
-    observe_export_parser.add_argument("--target", choices={"otel"}, default="otel")
-    observe_export_parser.add_argument("--dry-run", action="store_true", default=True, help="Default; pass --write to actually attempt an OTel export.")
-    observe_export_parser.add_argument("--write", dest="dry_run", action="store_false", help="Attempt a real OTel export (requires the optional SDK).")
-    observe_export_parser.add_argument("--sample-rate", dest="sample_rate", type=float, default=1.0)
-    observe_export_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    observe_export_parser.set_defaults(func=cmd_observe)
-
-    analytics_parser = subparsers.add_parser("analytics", help="Local analytics reports over evals/telemetry/evidence via the optional DuckDB adapter.")
-    analytics_subparsers = analytics_parser.add_subparsers(dest="analytics_action", required=True)
-    analytics_report_parser = analytics_subparsers.add_parser("report", help="Aggregate one topic.")
-    analytics_report_parser.add_argument("--topic", choices={"evals", "telemetry", "evidence"}, required=True)
-    analytics_report_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    analytics_report_parser.set_defaults(func=cmd_analytics)
-    analytics_export_parser = analytics_subparsers.add_parser("export", help="Export an analytics inventory (dry-run by default).")
-    analytics_export_parser.add_argument("--export-format", dest="export_format", choices={"json", "parquet"}, default="json")
-    analytics_export_parser.add_argument("--dry-run", action="store_true", default=True, help="Default; pass --write to actually write the export file.")
-    analytics_export_parser.add_argument("--write", dest="dry_run", action="store_false", help="Actually write the export file (requires the optional duckdb package).")
-    analytics_export_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    analytics_export_parser.set_defaults(func=cmd_analytics)
 
     mcp_parser = subparsers.add_parser("mcp", help="MCP capability manifest/audit/serve (optional, least-privilege by default).")
     mcp_subparsers = mcp_parser.add_subparsers(dest="mcp_action", required=True)
@@ -973,106 +790,6 @@ def build_parser() -> argparse.ArgumentParser:
     codebase_index_parser.add_argument("--format", choices={"json", "text"}, default="text")
     codebase_index_parser.set_defaults(func=cmd_codebase)
 
-    linux_parser = subparsers.add_parser("linux", help="Collect, sync, and query Linux/Ubuntu host inventory.")
-    linux_subparsers = linux_parser.add_subparsers(dest="linux_action")
-    linux_parser.set_defaults(func=cmd_linux)
-
-    linux_inventory_parser = linux_subparsers.add_parser("inventory", help="Collect read-only Linux inventory.")
-    linux_inventory_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    linux_inventory_parser.add_argument("--write", action="store_true", help="Write agent_context/linux_inventory/latest.json")
-    linux_inventory_parser.set_defaults(func=cmd_linux)
-
-    linux_sync_parser = linux_subparsers.add_parser("sync", help="Collect inventory and sync it into the Memory OS graph.")
-    linux_sync_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    linux_sync_parser.set_defaults(func=cmd_linux)
-
-    linux_query_parser = linux_subparsers.add_parser("query", help="Query synced Linux inventory facts.")
-    linux_query_parser.add_argument("query")
-    linux_query_parser.add_argument("--limit", type=int, default=25)
-    linux_query_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    linux_query_parser.set_defaults(func=cmd_linux)
-
-    linux_doctor_parser = linux_subparsers.add_parser("doctor", help="Report Linux inventory issues and human-approved sudo guidance.")
-    linux_doctor_parser.set_defaults(func=cmd_linux)
-
-    linux_provision_parser = linux_subparsers.add_parser("provision", help="Idempotently provision UI environments, apps, or tools.")
-    linux_provision_parser.add_argument("type", choices={"ui", "tool", "app"})
-    linux_provision_parser.add_argument("target", help="Target component (e.g. kde, gnome, firefox, zellij)")
-    linux_provision_parser.set_defaults(func=cmd_linux)
-
-    xfce_parser = subparsers.add_parser("xfce", help="Inspect and manage XFCE settings through xfconf-query.")
-    xfce_subparsers = xfce_parser.add_subparsers(dest="xfce_action")
-    xfce_parser.set_defaults(func=cmd_xfce)
-
-    xfce_status = xfce_subparsers.add_parser("status", help="Show XFCE settings bus availability and channels.")
-    xfce_status.add_argument("--json", action="store_true")
-    xfce_status.set_defaults(func=cmd_xfce)
-
-    xfce_channels = xfce_subparsers.add_parser("channels", help="List XFCE xfconf channels.")
-    xfce_channels.add_argument("--json", action="store_true")
-    xfce_channels.set_defaults(func=cmd_xfce)
-
-    xfce_list = xfce_subparsers.add_parser("list", help="List properties in an XFCE channel.")
-    xfce_list.add_argument("channel")
-    xfce_list.add_argument("--json", action="store_true")
-    xfce_list.set_defaults(func=cmd_xfce)
-
-    xfce_get = xfce_subparsers.add_parser("get", help="Read an XFCE property.")
-    xfce_get.add_argument("channel")
-    xfce_get.add_argument("property")
-    xfce_get.set_defaults(func=cmd_xfce)
-
-    xfce_set = xfce_subparsers.add_parser("set", help="Set an XFCE property.")
-    xfce_set.add_argument("channel")
-    xfce_set.add_argument("property")
-    xfce_set.add_argument("value")
-    xfce_set.add_argument("--type", choices=sorted({"string", "int", "uint", "bool", "double"}), required=True)
-    xfce_set.add_argument("--create", action="store_true", help="Create the property if it does not exist.")
-    xfce_set.set_defaults(func=cmd_xfce)
-
-    xfce_reset = xfce_subparsers.add_parser("reset", help="Reset an XFCE property.")
-    xfce_reset.add_argument("channel")
-    xfce_reset.add_argument("property")
-    xfce_reset.add_argument("--recursive", action="store_true")
-    xfce_reset.set_defaults(func=cmd_xfce)
-
-    xfce_snapshot = xfce_subparsers.add_parser("snapshot", help="Read all properties from selected XFCE channels.")
-    xfce_snapshot.add_argument("--channel", action="append", help="Limit snapshot to one channel; repeatable.")
-    xfce_snapshot.add_argument("--json", action="store_true")
-    xfce_snapshot.set_defaults(func=cmd_xfce)
-
-    xfce_summary = xfce_subparsers.add_parser("summary", help="Print compact XFCE state summary.")
-    xfce_summary.add_argument("--cached", action="store_true", help="Read summary from agent_context/xfce/latest.json.")
-    xfce_summary.add_argument("--json", action="store_true")
-    xfce_summary.set_defaults(func=cmd_xfce)
-
-    xfce_cache = xfce_subparsers.add_parser("cache", help="Read or write local XFCE state cache.")
-    xfce_cache.add_argument("--write", action="store_true", help="Capture full live XFCE state into agent_context/xfce/latest.json.")
-    xfce_cache.add_argument("--json", action="store_true")
-    xfce_cache.set_defaults(func=cmd_xfce)
-
-    xfce_sync = xfce_subparsers.add_parser("sync", help="Refresh local XFCE cache from live state.")
-    xfce_sync.add_argument("--json", action="store_true")
-    xfce_sync.set_defaults(func=cmd_xfce)
-
-    xfce_diff = xfce_subparsers.add_parser("diff", help="Compare live XFCE summary against cached summary.")
-    xfce_diff.add_argument("--json", action="store_true")
-    xfce_diff.set_defaults(func=cmd_xfce)
-
-    xfce_profiles = xfce_subparsers.add_parser("profiles", help="List curated XFCE profiles.")
-    xfce_profiles.add_argument("--json", action="store_true")
-    xfce_profiles.set_defaults(func=cmd_xfce)
-
-    xfce_apply = xfce_subparsers.add_parser("apply", help="Apply a curated XFCE profile.")
-    xfce_apply.add_argument("profile", choices=["memory-workstation", "memory-workstation-4k"])
-    xfce_apply.add_argument("--dry-run", action="store_true", help="Print planned changes without applying them.")
-    xfce_apply.add_argument("--json", action="store_true")
-    xfce_apply.set_defaults(func=cmd_xfce)
-
-    analyze_os_parser = subparsers.add_parser("analyze-os", help=argparse.SUPPRESS)
-    analyze_os_parser.add_argument("-v", "--verbose", action="store_true")
-    analyze_os_parser.set_defaults(func=cmd_analyze_os)
-
     giant_scan_parser = subparsers.add_parser("giant-scan", help=argparse.SUPPRESS)
     giant_scan_parser.add_argument("--provider", default="gemini")
     giant_scan_parser.add_argument("--model", default="gemini-2.5-pro")
@@ -1111,15 +828,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     compile_parser = subparsers.add_parser("compile-prompt", help=argparse.SUPPRESS)
     compile_parser.set_defaults(func=cmd_compile_prompt)
-
-    persona_sync_parser = subparsers.add_parser("persona-sync", help=argparse.SUPPRESS)
-    persona_sync_parser.add_argument("log_file")
-    persona_sync_parser.add_argument("--provider", default="gemini")
-    persona_sync_parser.add_argument("--model", default="")
-    persona_sync_parser.set_defaults(func=cmd_persona_sync)
-
-    persona_parser = subparsers.add_parser("persona", help=argparse.SUPPRESS)
-    persona_parser.set_defaults(func=cmd_persona)
 
     daemon_parser = subparsers.add_parser("daemon", help=argparse.SUPPRESS)
     daemon_parser.add_argument("daemon_action", choices=["start", "stop", "status", "sync"])
@@ -1207,12 +915,6 @@ def build_parser() -> argparse.ArgumentParser:
     memory_revert_parser.add_argument("--format", choices={"json", "text"}, default="text")
     memory_revert_parser.set_defaults(func=cmd_memory_revert)
 
-    memory_normalize_timecodes_parser = memory_history_subparsers.add_parser(
-        "normalize-timecodes",
-        help="Normalize node/event memory timecodes to offset-aware ISO-8601 in the configured user timezone.",
-    )
-    memory_normalize_timecodes_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    memory_normalize_timecodes_parser.set_defaults(func=cmd_memory_normalize_timecodes)
 
     memory_health_parser = memory_history_subparsers.add_parser(
         "health",
@@ -1270,28 +972,6 @@ def build_parser() -> argparse.ArgumentParser:
     unlinked_parser = subparsers.add_parser("unlinked", help=argparse.SUPPRESS)
     unlinked_parser.add_argument("--json", action="store_true")
     unlinked_parser.set_defaults(func=cmd_unlinked)
-
-    if cmd_ide_grant is not None:
-        ide_grant_parser = subparsers.add_parser("ide-grant", help=argparse.SUPPRESS)
-        ide_grant_parser.set_defaults(func=cmd_ide_grant)
-
-    obsidian_parser = subparsers.add_parser("export-obsidian", help=argparse.SUPPRESS)
-    obsidian_parser.set_defaults(func=cmd_export_obsidian)
-
-    linear_parser = subparsers.add_parser("linear-sync", help=argparse.SUPPRESS)
-    linear_parser.set_defaults(func=cmd_linear_sync)
-
-    notion_parser = subparsers.add_parser("notion-sync", help="Synchronize memory nodes from a Notion database.")
-    notion_parser.add_argument("--api-key", help="Notion Integration Token (NOTION_API_KEY).")
-    notion_parser.add_argument("--database-id", help="Notion Database ID (NOTION_DATABASE_ID).")
-    notion_parser.add_argument("--to-capsules", action="store_true", help="Import Notion pages as task capsules instead of memory nodes.")
-    notion_parser.set_defaults(func=cmd_notion_sync)
-
-    gdrive_parser = subparsers.add_parser("gdrive-sync", help="Synchronize memory nodes from a Google Drive folder.")
-    gdrive_parser.add_argument("--token", help="Google Drive Access Token (GDRIVE_ACCESS_TOKEN).")
-    gdrive_parser.add_argument("--folder-id", help="Google Drive Folder ID (GDRIVE_FOLDER_ID).")
-    gdrive_parser.add_argument("--to-capsules", action="store_true", help="Import Google Drive documents as task capsules instead of memory nodes.")
-    gdrive_parser.set_defaults(func=cmd_gdrive_sync)
 
     ui_parser = subparsers.add_parser("ui", help="Start the Memory OS Visualizer UI server.")
     ui_parser.add_argument("--port", type=int, default=8080, help="Port to run the UI server on.")
@@ -1357,50 +1037,11 @@ def build_parser() -> argparse.ArgumentParser:
     release_check_parser.add_argument("--format", choices={"json", "text"}, default="text")
     release_check_parser.set_defaults(func=cmd_release_check)
 
-    from memory_os.core.licensing import handle_license_cli
-
-    license_parser = subparsers.add_parser(
-        "license",
-        help="Manage commercial license keys (Polar.sh, Paddle, Offline, Sandbox).",
+    from memory_os.toolkit.mcp_installer import (
+        VALID_CLIENTS,
+        VALID_SCOPES,
+        handle_mcp_install_cli,
     )
-    license_parser.add_argument("--format", choices={"json", "text"}, default="text")
-    license_parser.add_argument("--sandbox", action="store_true", help="Use sandbox endpoints/keys.")
-    license_parser.set_defaults(func=handle_license_cli, license_cmd="status")
-    license_subparsers = license_parser.add_subparsers(dest="license_cmd")
-
-    lic_status = license_subparsers.add_parser("status", help="Show active license tier and enabled features.")
-    lic_status.add_argument("--format", choices={"json", "text"}, default="text")
-    lic_status.add_argument("--sandbox", action="store_true")
-    lic_status.set_defaults(func=handle_license_cli)
-
-    lic_activate = license_subparsers.add_parser("activate", help="Validate and store a license key locally.")
-    lic_activate.add_argument("key", help="License key or Paddle subscription ID.")
-    lic_activate.add_argument(
-        "--provider",
-        choices={"auto", "polar", "paddle", "offline", "offline_ed25519", "sandbox"},
-        default="auto",
-    )
-    lic_activate.add_argument("--sandbox", action="store_true")
-    lic_activate.add_argument("--format", choices={"json", "text"}, default="text")
-    lic_activate.set_defaults(func=handle_license_cli)
-
-    lic_verify = license_subparsers.add_parser("verify", help="Verify a license key without persisting it.")
-    lic_verify.add_argument("--key", default=None, help="Optional explicit key to verify.")
-    lic_verify.add_argument(
-        "--provider",
-        choices={"auto", "polar", "paddle", "offline", "offline_ed25519", "sandbox"},
-        default="auto",
-    )
-    lic_verify.add_argument("--sandbox", action="store_true")
-    lic_verify.add_argument("--no-cache", action="store_true", help="Disable offline grace cache fallback.")
-    lic_verify.add_argument("--format", choices={"json", "text"}, default="text")
-    lic_verify.set_defaults(func=handle_license_cli)
-
-    lic_deactivate = license_subparsers.add_parser("deactivate", help="Remove locally stored license key.")
-    lic_deactivate.add_argument("--format", choices={"json", "text"}, default="text")
-    lic_deactivate.set_defaults(func=handle_license_cli)
-
-    from memory_os.toolkit.mcp_installer import handle_mcp_install_cli, VALID_CLIENTS, VALID_SCOPES
 
     mcp_install_parser = subparsers.add_parser(
         "mcp-install",
@@ -1592,82 +1233,6 @@ def build_parser() -> argparse.ArgumentParser:
     # ------------------------------------------------------------------ #
     # Tmux Automation & Control                                          #
     # ------------------------------------------------------------------ #
-    tmux_parser = subparsers.add_parser(
-        "tmux",
-        help="Automated tmux control, prompt dispatch, shortcuts, and pane capturing for agents.",
-    )
-    tmux_subparsers = tmux_parser.add_subparsers(dest="tmux_action", required=True)
-
-    tmux_send = tmux_subparsers.add_parser("send", help="Send keys and message text to a target tmux pane.")
-    tmux_send.add_argument("target", help="Tmux target pane (e.g. memory_os_workspace:0.1 or 0).")
-    tmux_send.add_argument("message", help="Message text to send.")
-    tmux_send.add_argument("--no-submit", action="store_true", help="Do not send Enter/C-m submission keys after text.")
-    tmux_send.add_argument("--no-unlock", action="store_true", help="Skip Escape/Enter unlock preamble.")
-    tmux_send.set_defaults(func=cmd_tmux)
-
-    tmux_shortcut = tmux_subparsers.add_parser("shortcut", help="Send a control shortcut to a target tmux pane.")
-    tmux_shortcut.add_argument("target", help="Tmux target pane.")
-    tmux_shortcut.add_argument("name", choices=["cancel", "clear", "exit", "detach", "toggle_auto", "page_up", "page_down", "next_window", "previous_window", "unlock"], help="Shortcut name.")
-    tmux_shortcut.set_defaults(func=cmd_tmux)
-
-    tmux_press = tmux_subparsers.add_parser("press", help="Send special keys or sequence (e.g. up, down, enter, escape, tab) to a pane.")
-    tmux_press.add_argument("target", help="Target pane.")
-    tmux_press.add_argument("keys", nargs="+", help="One or more keys to send (e.g. up down enter space a b c).")
-    tmux_press.set_defaults(func=cmd_tmux)
-
-
-    tmux_capture = tmux_subparsers.add_parser("capture", help="Capture tail output from a tmux pane.")
-    tmux_capture.add_argument("target", help="Tmux target pane.")
-    tmux_capture.add_argument("--lines", type=int, default=50, help="Number of lines to capture.")
-    tmux_capture.set_defaults(func=cmd_tmux)
-
-    tmux_list = tmux_subparsers.add_parser("list", help="List active tmux panes and commands.")
-    tmux_list.add_argument("--session", default=None, help="Filter by session name.")
-    tmux_list.add_argument("--json", action="store_true")
-    tmux_list.set_defaults(func=cmd_tmux)
-
-
-    # ------------------------------------------------------------------ #
-    # Telegram Polling Daemon                                             #
-    # ------------------------------------------------------------------ #
-    tg_daemon_parser = subparsers.add_parser(
-        "telegram-daemon",
-        help="Start the Telegram long-polling loop (get_updates → ActionBrain → Responder → send_message).",
-    )
-    tg_daemon_parser.add_argument("--poll-interval", dest="poll_interval", type=float, default=2.0,
-                                  help="Seconds between get_updates calls (default 2.0).")
-    tg_daemon_parser.add_argument("--provider", default=None, help="Override LLM provider (llama_cpp, ollama, …).")
-    tg_daemon_parser.add_argument("--model", default=None, help="Override LLM model name.")
-    tg_daemon_parser.add_argument("--system-prompt", dest="system_prompt", default=None,
-                                  help="Override responder system prompt.")
-    tg_daemon_parser.add_argument("--once", action="store_true",
-                                  help="Process one update batch and exit (useful for testing).")
-    tg_daemon_parser.add_argument("--no-task-tracking", dest="no_task_tracking",
-                                  action="store_true",
-                                  help="Disable Task Kernel integration (don't create tasks per message).")
-    tg_daemon_parser.add_argument("--swarm-control", dest="swarm_control",
-                                  action="store_true",
-                                  help="Enable deterministic Telegram swarm-control commands (/task, /swarm, /status, /search).")
-    tg_daemon_parser.add_argument("--swarm-watch-timeout", dest="swarm_watch_timeout", type=float, default=10.0,
-                                  help="Seconds to wait for STATUS_REPORT after dispatch before returning to polling.")
-    tg_daemon_parser.add_argument("--max-retries", dest="max_retries", type=int, default=5,
-                                  help="Max consecutive get_updates failures before stopping (default 5).")
-    tg_daemon_parser.set_defaults(func=cmd_telegram_daemon)
-
-    tg_control_parser = subparsers.add_parser(
-        "telegram-daemon-control",
-        help="Manage the Telegram swarm-control daemon as a detached local process.",
-    )
-    tg_control_parser.add_argument("telegram_daemon_action", choices=["start", "stop", "restart", "status"])
-    tg_control_parser.add_argument("--poll-interval", dest="poll_interval", type=float, default=2.0)
-    tg_control_parser.add_argument("--swarm-watch-timeout", dest="swarm_watch_timeout", type=float, default=0)
-    tg_control_parser.add_argument("--no-task-tracking", dest="no_task_tracking", action="store_true")
-    tg_control_parser.add_argument("--force", action="store_true", help="For stop/restart: use SIGKILL if SIGTERM does not exit.")
-    tg_control_parser.set_defaults(func=cmd_telegram_daemon_control)
-
-    # ------------------------------------------------------------------ #
-    # Agentic OS — Task Kernel (Phase 1)                                   #
-    # ------------------------------------------------------------------ #
     task_parser = subparsers.add_parser("task", help="File-backed task kernel (create, list, claim, status…)")
     task_subs = task_parser.add_subparsers(dest="task_action", required=True)
 
@@ -1734,128 +1299,11 @@ def build_parser() -> argparse.ArgumentParser:
     # ------------------------------------------------------------------ #
     # Agentic OS — Agent Registry (Phase 2)                               #
     # ------------------------------------------------------------------ #
-    agent_reg_parser = subparsers.add_parser("agent-registry", help="Agent registry — list and audit configured agents.")
-    agent_reg_subs = agent_reg_parser.add_subparsers(dest="registry_action", required=True)
-
-    agent_reg_list = agent_reg_subs.add_parser("list", help="List all registered agents.")
-    agent_reg_list.set_defaults(func=cmd_agent_registry)
-
-    agent_reg_audit = agent_reg_subs.add_parser("audit", help="Audit agent CLIs — check which binaries are available.")
-    agent_reg_audit.set_defaults(func=cmd_agent_registry)
-
-    agent_reg_health = agent_reg_subs.add_parser("health", help="Check agent responsiveness, binaries, and quotas (AgentHealthProbe).")
-    agent_reg_health.add_argument("--force", action="store_true", help="Bypass cache and run real probe checks.")
-    agent_reg_health.add_argument("--json", action="store_true", help="Output results as JSON.")
-    agent_reg_health.set_defaults(func=cmd_agent_registry)
-
-    agent_mgr_parser = subparsers.add_parser("agent-manager", help="Launch interactive TUI agent quota and pane manager.")
-    agent_mgr_parser.add_argument("--status", action="store_true", help="Print agent status table and exit.")
-    agent_mgr_parser.add_argument("--json", action="store_true", help="Print agent status as JSON and exit.")
-    agent_mgr_parser.add_argument("--plain", action="store_true", help="Run plain text interactive mode.")
-    agent_mgr_parser.add_argument("--probe-usage", dest="probe_usage", action="store_true", help="Inject /usage into idle agent panes, harvest percentages, print status.")
-    agent_mgr_parser.add_argument("--restart-all", dest="restart_all", action="store_true", help="Restart Memory OS daemon, Telegram daemon, and workspace runtime.")
-    agent_mgr_parser.add_argument("--shutdown-all", dest="shutdown_all", action="store_true", help="Stop Memory OS daemon, Telegram daemon, and workspace runtime.")
-    agent_mgr_parser.add_argument("--force", action="store_true", help="Use forceful stop where the underlying process supports it.")
-    agent_mgr_parser.add_argument("--no-detach", dest="no_detach", action="store_true", help=argparse.SUPPRESS)
-    agent_mgr_parser.add_argument("--workspace-only", dest="workspace_only", action="store_true", help=argparse.SUPPRESS)
-    agent_mgr_parser.set_defaults(func=cmd_agent_manager)
-
-    ls_parser = subparsers.add_parser("ls", help="List running memory_os instances (workspace + daemon).")
-    ls_parser.add_argument("--json", action="store_true", help="Output as JSON.")
-    ls_parser.set_defaults(func=cmd_ls)
-
-    zellij_parser = subparsers.add_parser("zellij", help="Launch the Memory OS workspace in Zellij.")
-    zellij_parser.set_defaults(func=cmd_zellij)
-
-    killall_parser = subparsers.add_parser("killall", help="Stop and close all Memory OS processes, daemons, tmux and Zellij sessions/panes.")
-    killall_parser.set_defaults(func=cmd_killall)
-
-    swarm_send_parser = subparsers.add_parser(
-        "swarm-send", help="Send a task to an agent pane with swarm completion protocol."
-    )
-    swarm_send_parser.add_argument("--agent", required=True, choices=list(KNOWN_AGENTS) + ["local"], help="Target agent.")
-    swarm_send_parser.add_argument("--task-id", required=True, dest="task_id", help="Task ID from task kernel.")
-    swarm_send_parser.add_argument("--prompt", required=True, help="Task instructions for the agent.")
-    swarm_send_parser.add_argument("--sender", default=None, help="Sender agent ID (default: MEMORY_OS_AGENT_ID env var, or 'claude').")
-    swarm_send_parser.add_argument("--effort", choices=["low", "medium", "high"], default="", help="Override quantizer-derived effort tier in the [EFFORT] task header.")
-    swarm_send_parser.set_defaults(func=cmd_swarm_send)
-
-    swarm_watch_parser = subparsers.add_parser(
-        "swarm-watch", help="Block until an agent sends STATUS_REPORT for a task, then print the result."
-    )
-    swarm_watch_parser.add_argument("--task-id", required=True, dest="task_id", help="Task ID to wait for.")
-    swarm_watch_parser.add_argument("--timeout", type=int, default=300, help="Max seconds to wait (default 300).")
-    swarm_watch_parser.set_defaults(func=cmd_swarm_watch)
-
-    install_parser = subparsers.add_parser(
-        "install", help="Run universal system bootstrap and agent framework environment diagnostics."
-    )
-    install_parser.add_argument("--force", action="store_true", help="Force re-running full environment bootstrap check.")
-    install_parser.add_argument("--dry-run", action="store_true", help="Report diagnostic status without making system changes.")
-    install_parser.add_argument("--json", action="store_true", help="Output diagnostic results as JSON.")
-    install_parser.set_defaults(func=cmd_install)
-
-    ws_parser = subparsers.add_parser("workspace", help="Manage registered workspace profiles in ~/.memory_os/workspaces.toml.")
-    ws_subs = ws_parser.add_subparsers(dest="workspace_action")
-    ws_parser.set_defaults(func=cmd_workspace)
-
-    ws_list_parser = ws_subs.add_parser("list", help="List registered workspaces.")
-    ws_list_parser.add_argument("--json", action="store_true")
-    ws_list_parser.set_defaults(func=cmd_workspace)
-
-    ws_reg_parser = ws_subs.add_parser("register", help="Register current or specified workspace path.")
-    ws_reg_parser.add_argument("path", nargs="?", default=None)
-    ws_reg_parser.add_argument("--name", default=None)
-    ws_reg_parser.set_defaults(func=cmd_workspace)
-
-    ws_unreg_parser = ws_subs.add_parser("unregister", help="Unregister workspace by slug or path.")
-    ws_unreg_parser.add_argument("name")
-    ws_unreg_parser.set_defaults(func=cmd_workspace)
-
-    ws_tg_parser = ws_subs.add_parser("telegram-token", help="Configure or check a project-local Telegram bot token.")
-    ws_tg_parser.add_argument("path", nargs="?", default=None, help="Workspace path. Defaults to current --root/config workspace.")
-    ws_tg_parser.add_argument("--stdin", action="store_true", help="Read TELEGRAM_BOT_TOKEN from stdin.")
-    ws_tg_parser.add_argument("--check", action="store_true", help="Return whether project .env has TELEGRAM_BOT_TOKEN.")
-    ws_tg_parser.set_defaults(func=cmd_workspace)
-
-    ws_status_parser = ws_subs.add_parser("status", help="Show current workspace runtime status without launching or attaching.")
-    ws_status_parser.add_argument("--runtime", choices=["auto", "tmux", "zellij", "file"], default="auto")
-    ws_status_parser.add_argument("--json", action="store_true")
-    ws_status_parser.set_defaults(func=cmd_workspace)
-
-    ws_clean_parser = ws_subs.add_parser("clean-exited", help="List or delete EXITED workspace runtime sessions.")
-    ws_clean_parser.add_argument("--runtime", choices=["zellij"], default="zellij")
-    ws_clean_parser.add_argument("--apply", action="store_true", help="Actually delete listed EXITED sessions. Default is dry-run.")
-    ws_clean_parser.add_argument("--json", action="store_true")
-    ws_clean_parser.set_defaults(func=cmd_workspace)
-
-    ws_restart_parser = ws_subs.add_parser("restart-pane", help="Restart a specific agent/pane process in the workspace.")
-    ws_restart_parser.add_argument("name", help="Name of the agent/pane to restart (e.g. agent-manager, claude, codex, agy, telegram-chat).")
-    ws_restart_parser.set_defaults(func=cmd_workspace)
-
     return parser
 
 
 def main() -> int:
     if len(sys.argv) == 1:
-        from memory_os.toolkit.bootstrap_installer import run_bootstrap
-        run_bootstrap(interactive=True)
-        if shutil.which("tmux") or shutil.which("zellij"):
-            from memory_os.toolkit.project_picker import select_workspace
-            from memory_os.toolkit.workspace import launch_workspace
-            from memory_os.toolkit.workspace_runtime import handle_workspace_menu_action
-            target_path = select_workspace()
-            if target_path is not None:
-                runtime_result = handle_workspace_menu_action(target_path)
-                if runtime_result and runtime_result.handled:
-                    if runtime_result.message:
-                        print(runtime_result.message)
-                    return 0
-                if isinstance(target_path, Path):
-                    from memory_os.toolkit.startup_profile import select_startup_profile
-                    profile = select_startup_profile()
-                    launch_workspace(target_path, profile=profile)
-                    return 0
         parser = build_parser()
         parser.print_help()
         return 0

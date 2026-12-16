@@ -77,25 +77,19 @@ jobs:
           require-evidence: "true"
           max-changed-files: "10"
           sarif-file: "memory-os-security.sarif"
-          license-key: ${{ secrets.MEMORY_OS_LICENSE_KEY }}
 ```
 
-### Open-Core Tiers (Flat Pricing — No Per-Seat Tax)
+All verification features — deterministic evidence gates, native **SARIF 2.1.0** export to GitHub Security, automated Markdown PR verification comments, local Web Graph UI, multi-agent `task` / `comm` / `handoff` coordination, and `stdio` MCP — are included out of the box with zero paywalls.
 
-* **Core (`MIT` — Free forever):** Local CLI, `JSONL + SQLite FTS5`, `stdio` MCP, `spec`, `evidence`, `security scan`, local CI pass/fail gate.
-* **Pro Solo:** Native **SARIF 2.1.0** export to GitHub Security, local Web Graph UI, multi-repo search.
-* **Team CI Gate (Flat per org — unlimited committers):** Automated Markdown PR Verification Comments, custom blast-radius & policy enforcement, audit logs.
-* **Enterprise Offline:** Air-gapped signed license tokens (`LIC1.*`) for isolated VPC/EU runners.
+### Core CLI Overview
 
-Manage licenses via CLI:
-
-```bash
-memory-os license status
-memory-os license activate <YOUR_KEY>
-```
+* **Memory & Graph:** `init`, `integrate`, `memory write|log|show|revert|health|curate|browse`, `sync`, `search`, `query`, `backlinks`, `link-infer`, `compact`, `compress`, `prune`, `transition`, `graph-map`, `snapshot`, `ui`
+* **Verification & Security:** `validate`, `audit`, `doctor`, `spec`, `contract`, `context`, `evidence`, `review-pack`, `change-size`, `security scan`, `eval`, `release-check`
+* **Multi-Agent Coordination:** `task`, `comm`, `feed`, `handoff`, `plan`, `dispatch`, `git-commit-safe`, `exec-indexed`, `exec-search`
+* **MCP & Skills:** `mcp`, `mcp-install`, `skills`, `export-skills`, `prompt`, `idea`, `route`, `budget`, `provider`, `adapters`
 
 ---
 
 ## License
 
-Core repository is licensed under the **MIT License**. See [PRODUCT_BOUNDARY.md](PRODUCT_BOUNDARY.md) for the Open-Core boundary.
+Licensed under the **MIT License**. See [PRODUCT_BOUNDARY.md](PRODUCT_BOUNDARY.md) for product scope and architecture boundaries.

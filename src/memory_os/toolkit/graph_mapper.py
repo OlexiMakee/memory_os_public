@@ -222,14 +222,3 @@ class GraphMapper:
             repo = MemoryRepository(self.storage, self.config)
             for edge in new_edges:
                 repo.upsert_edge(edge)
-
-        # Background: re-wire new cluster nodes into the graph via Stage-0 inference.
-        if new_nodes:
-            import threading as _t
-            from memory_os.core.config import MemoryOSConfig as _Cfg
-            try:
-                from memory_os.agent_brain.executors import _background_link_infer
-                _t.Thread(target=_background_link_infer, args=(self.config,), daemon=True).start()
-            except Exception as _e:
-                import sys as _sys
-                print(f'Ignored exception: {_e}', file=_sys.stderr)

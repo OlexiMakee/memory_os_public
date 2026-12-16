@@ -150,7 +150,7 @@ class RelationPatchStore:
         else:
             return False
 
-        from memory_os.core.timecode import now_local_iso
+        from memory_os.core.config import now_local_iso
 
         applied = self.repository.apply_patch(rollback_patch, events=[{
             "event": "memory.patch.rolled_back",
@@ -191,7 +191,7 @@ class RelationPatchStore:
         return None
 
     def _patch_event(self, patch: RelationPatch) -> Dict[str, Any]:
-        from memory_os.core.timecode import now_local_iso
+        from memory_os.core.config import now_local_iso
         return {
             "event": f"memory.patch.{patch.operation}",
             "node_id": patch.target or patch.source,

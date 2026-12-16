@@ -207,19 +207,6 @@ def test_cli_agent_adapter_builds_agy_flags_before_prompt(root):
     assert cmd[-2:] == ["-p", "do work"]
 
 
-def test_cli_agent_adapter_supervised_profile_strips_unattended_flags(root):
-    from memory_os.toolkit.startup_profile import record_startup_profile
-
-    write_agent_registry(root)
-    record_startup_profile(root, "supervised")
-    adapter = CliAgentAdapter(root)
-
-    cmd = adapter.build_command("agy", "do work")
-    assert "--dangerously-skip-permissions" not in cmd
-
-    cmd = adapter.build_command("codex", "do work")
-    assert "--sandbox" not in cmd
-    assert "--ask-for-approval" not in cmd
 
 
 def test_cli_agent_writes_evidence_and_marks_done(root, monkeypatch):

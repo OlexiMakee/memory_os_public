@@ -8,7 +8,6 @@ from pathlib import Path
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.evidence import EvidenceStore
-from memory_os.core.licensing import LicenseConfig, LicenseManager
 from memory_os.core.security_scan import SecurityScanner, to_sarif
 from memory_os.toolkit.ci_gate import CIGateOptions, CIGateRunner, render_pr_comment
 
@@ -54,8 +53,7 @@ def test_security_scan_to_sarif_schema(tmp_path: Path):
 
 def test_ci_gate_blocks_when_evidence_missing(tmp_path: Path):
     config = _make_repo(tmp_path)
-    mgr = LicenseManager(LicenseConfig(storage_path=tmp_path / "lic.json"))
-    report = CIGateRunner(config, license_manager=mgr).run(CIGateOptions(require_evidence=True))
+    report = CIGateRunner(config).run(CIGateOptions(require_evidence=True))
 
     assert report["ok"] is False
     assert report["verdict"] == "BLOCK"
@@ -63,39 +61,13 @@ def test_ci_gate_blocks_when_evidence_missing(tmp_path: Path):
     assert ev["ok"] is False
 
 
-def test_ci_gate_passes_core_and_gates_pro_team_artifacts(tmp_path: Path):
-    config = _make_repo(tmp_path)
-    _record_passing_evidence(config, "pr-101")
-    mgr = LicenseManager(LicenseConfig(storage_path=tmp_path / "lic.json"))
-
-    sarif_path = tmp_path / "out" / "security.sarif"
-    comment_path = tmp_path / "out" / "pr_comment.md"
-    report = CIGateRunner(config, license_manager=mgr).run(
-        CIGateOptions(
-            task_id="pr-101",
-            sarif_out=sarif_path,
-            pr_comment_out=comment_path,
-        )
-    )
-
-    assert report["ok"] is True
-    assert report["verdict"] == "PASS"
-    assert not sarif_path.exists()
-    assert not comment_path.exists()
-    assert any("sarif_export" in g for g in report["gated_features"])
-    assert any("pr_comment" in g for g in report["gated_features"])
-
-
-def test_ci_gate_team_license_writes_sarif_and_pr_comment(tmp_path: Path):
+def test_ci_gate_writes_sarif_and_pr_comment_open_source(tmp_path: Path):
     config = _make_repo(tmp_path)
     _record_passing_evidence(config, "pr-202")
-    lic_cfg = LicenseConfig(storage_path=tmp_path / "lic.json", sandbox=True)
-    mgr = LicenseManager(lic_cfg)
-    assert mgr.activate("SANDBOX-TEAM-999").valid is True
 
     sarif_path = tmp_path / "out" / "security.sarif"
     comment_path = tmp_path / "out" / "pr_comment.md"
-    report = CIGateRunner(config, license_manager=mgr).run(
+    report = CIGateRunner(config).run(
         CIGateOptions(
             task_id="pr-202",
             sarif_out=sarif_path,
@@ -104,6 +76,7 @@ def test_ci_gate_team_license_writes_sarif_and_pr_comment(tmp_path: Path):
     )
 
     assert report["ok"] is True
+    assert report["verdict"] == "PASS"
     assert sarif_path.is_file()
     assert comment_path.is_file()
     sarif_data = json.loads(sarif_path.read_text(encoding="utf-8"))

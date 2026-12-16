@@ -20,7 +20,6 @@ from typing import Any, Dict, List, Optional
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.evidence import EvidenceStore
-from memory_os.core.licensing import LicenseConfig, LicenseManager, LicenseStatus
 from memory_os.core.security_scan import SecurityScanner, to_sarif
 from memory_os.toolkit.review_pack import change_size_report
 
@@ -55,20 +54,13 @@ class CIGateOptions:
 class CIGateRunner:
     """Runs deterministic verification gates for CI/CD pull requests."""
 
-    def __init__(
-        self,
-        config: MemoryOSConfig,
-        license_manager: Optional[LicenseManager] = None,
-    ):
+    def __init__(self, config: MemoryOSConfig):
         self.config = config
-        self.license_manager = license_manager or LicenseManager(LicenseConfig(product_slug="memory_os"))
 
     def run(self, options: Optional[CIGateOptions] = None) -> Dict[str, Any]:
         opts = options or CIGateOptions()
-        lic_status = self.license_manager.verify()
         checks: List[GateCheck] = []
         artifacts_written: List[str] = []
-        gated_features: List[str] = []
 
         # 1. Deterministic Evidence Verification
         evidence_check, resolved_task_id = self._run_evidence_check(
@@ -98,14 +90,11 @@ class CIGateRunner:
         )
 
         if opts.sarif_out is not None:
-            if lic_status.has_feature("sarif_export"):
-                sarif_doc = to_sarif(scan_result)
-                out_path = Path(opts.sarif_out)
-                out_path.parent.mkdir(parents=True, exist_ok=True)
-                out_path.write_text(json.dumps(sarif_doc, indent=2) + "\n", encoding="utf-8")
-                artifacts_written.append(str(out_path))
-            else:
-                gated_features.append("sarif_export (requires Pro/Team license)")
+            sarif_doc = to_sarif(scan_result)
+            out_path = Path(opts.sarif_out)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(json.dumps(sarif_doc, indent=2) + "\n", encoding="utf-8")
+            artifacts_written.append(str(out_path))
 
         # 3. Blast-Radius / Change-Size Guard
         size_info = change_size_report(self.config)
@@ -142,27 +131,18 @@ class CIGateRunner:
             "ok": passed,
             "verdict": "PASS" if passed else "BLOCK",
             "task_id": resolved_task_id,
-            "license": {
-                "tier": lic_status.tier,
-                "provider": lic_status.provider,
-                "valid": lic_status.valid,
-            },
             "blocking_failures": len(blocking_failures),
             "warnings": len(warnings),
             "checks": [c.to_dict() for c in checks],
             "artifacts_written": artifacts_written,
-            "gated_features": gated_features,
         }
 
         if opts.pr_comment_out is not None:
-            if lic_status.has_feature("pr_comment"):
-                md = render_pr_comment(report)
-                comment_path = Path(opts.pr_comment_out)
-                comment_path.parent.mkdir(parents=True, exist_ok=True)
-                comment_path.write_text(md, encoding="utf-8")
-                artifacts_written.append(str(comment_path))
-            else:
-                gated_features.append("pr_comment (requires Team license)")
+            md = render_pr_comment(report)
+            comment_path = Path(opts.pr_comment_out)
+            comment_path.parent.mkdir(parents=True, exist_ok=True)
+            comment_path.write_text(md, encoding="utf-8")
+            artifacts_written.append(str(comment_path))
 
         return report
 
@@ -248,10 +228,7 @@ def render_pr_comment(report: Dict[str, Any]) -> str:
     lines.append("")
     if report.get("task_id"):
         lines.append(f"- **Evidence Task:** `{report['task_id']}`")
-    lic = report.get("license", {})
-    lines.append(f"- **Tier:** `{lic.get('tier', 'core')}` (100% local runner execution — zero source code uploaded)")
-    if report.get("gated_features"):
-        lines.append(f"- **Locked Features:** {', '.join(report['gated_features'])}")
+    lines.append("- **Execution:** 100% local runner execution — zero source code uploaded")
     return "\n".join(lines) + "\n"
 
 
@@ -263,8 +240,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--no-require-evidence", action="store_true", help="Allow passing when no evidence bundle exists.")
     parser.add_argument("--security-profile", default="default", choices=sorted(SecurityScanner.VALID_PROFILES))
     parser.add_argument("--max-changed-files", type=int, default=None, help="Block PR if changed files exceed this count.")
-    parser.add_argument("--sarif-out", default=None, help="Write SARIF 2.1.0 report to this path (Pro/Team).")
-    parser.add_argument("--pr-comment-out", default=None, help="Write Markdown PR comment to this path (Team).")
+    parser.add_argument("--sarif-out", default=None, help="Write SARIF 2.1.0 report to this path.")
+    parser.add_argument("--pr-comment-out", default=None, help="Write Markdown PR comment to this path.")
     parser.add_argument("--fail-on-warnings", action="store_true", help="Treat non-blocking warnings as failures.")
     parser.add_argument("--format", choices={"json", "markdown", "text"}, default="text")
     args = parser.parse_args(argv)
@@ -294,8 +271,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         for chk in report["checks"]:
             state = "OK" if chk["ok"] else ("FAIL" if chk["blocking"] else "WARN")
             print(f"  [{state}] {chk['name']}: {chk['detail']}")
-        if report["gated_features"]:
-            print("  [LOCKED] " + ", ".join(report["gated_features"]))
 
     return 0 if report["ok"] else 1
 

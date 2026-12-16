@@ -5,35 +5,45 @@ from datetime import timezone
 from pathlib import Path
 
 from memory_os import MemoryOSConfig
+from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 
 UTC = timezone.utc
-def cmd_observe(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.adapters.otel_exporter import OtelExporter
 
-    exporter = OtelExporter(config)
-    if args.observe_action == "status":
-        result = exporter.audit()
-    else:
-        result = exporter.export(dry_run=args.dry_run, sample_rate=args.sample_rate)
+
+def cmd_giant_scan(args: argparse.Namespace, config: MemoryOSConfig) -> int:
+    from memory_os.toolkit.giant_scan import GiantScanRunner, _print_markdown
+
+    runner = GiantScanRunner(config)
+    result = runner.run(
+        provider=args.provider,
+        model=args.model,
+        force=args.force,
+        dry_run=args.dry_run,
+        target_dir=args.target_dir,
+    )
+
     if args.format == "json":
-        print(json.dumps(result, indent=2))
+        print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
-        print(result)
-    return 0 if result.get("ok", True) else 1
+        _print_markdown(result)
 
-def cmd_analytics(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.adapters.duckdb_adapter import DuckDBAdapter
+    return 0 if result.get("status") in ("success", "dry_run") else 1
 
-    adapter = DuckDBAdapter(config)
-    if args.analytics_action == "report":
-        result = adapter.report(args.topic)
-    else:
-        result = adapter.export(format=args.export_format, dry_run=args.dry_run)
-    if args.format == "json":
-        print(json.dumps(result, indent=2))
-    else:
-        print(result)
-    return 0 if result.get("ok", True) else 1
+
+def cmd_pipeline(args: argparse.Namespace, config: MemoryOSConfig) -> int:
+    from memory_os.toolkit.pipeline import PipelineRunner
+
+    runner = PipelineRunner(config)
+    return runner.run(
+        pipeline_name=args.name,
+        custom_steps=getattr(args, "steps", None),
+        notion_key=getattr(args, "notion_key", None),
+        notion_db=getattr(args, "notion_db", None),
+        provider=getattr(args, "provider", None),
+        model=getattr(args, "model", None),
+        dry_run=args.dry_run,
+    )
+
 
 def cmd_export_skills(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.skills_exporter import export_claude_skills

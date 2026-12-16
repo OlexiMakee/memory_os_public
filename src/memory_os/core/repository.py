@@ -3,7 +3,7 @@ from typing import List, Dict, Any, Optional
 from memory_os.core.interfaces import IMemoryStorage, IMemoryOSConfig
 from memory_os.core.models import MemoryNode, MemoryEdge, TaskCapsule
 from memory_os.core.registry import RelationContractRegistry
-from memory_os.core.timecode import now_local_iso
+from memory_os.core.config import now_local_iso
 
 class MemoryRepository:
     """Repository pattern abstracting direct file/database operations for Memory OS."""

@@ -77,6 +77,7 @@ CLEAN_ROOM_FORBIDDEN_PATHS = (
     "scripts/agy_workflow.py",
     "scripts/start_llama_server.sh",
     "scripts/build_public_release.py",
+    "tests/test_public_release_builder.py",
     # Internal development checkpoints, personal machine setup & launch drafts
     "CONTEXT_CHECKPOINT.md",
     "UBUNTU_LOCAL_SETUP.md",

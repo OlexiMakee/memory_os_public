@@ -14,12 +14,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.agent_brain.types import ActionRequest
-from memory_os.agent_brain.executors import (
-    memory_write_executor,
-    _background_link_infer,
-    _link_infer_lock,
-)
 from memory_os.modules.search import MemorySearcher, VERBATIM_QUERY_SCORE
 from memory_os.modules.lifecycle import LifecycleManager, PROMOTABLE_NODE_TYPES
 from memory_os.toolkit.graph_mapper import GraphMapper
@@ -102,103 +96,6 @@ def test_optimize_db_does_not_issue_wal_checkpoint():
     memory.optimize_db()
 
     assert not any("wal_checkpoint" in statement.lower() for statement in statements)
-
-
-# ---------------------------------------------------------------------------
-# Test 1: dedup — same summary, non-stale node → status="deduped"
-# ---------------------------------------------------------------------------
-
-def test_memory_write_dedup(root):
-    config = _cfg(root)
-    summary = "the project uses python 3.11 and pytest for unit testing"
-
-    existing = {
-        "id": "fact:existing-001",
-        "type": "fact",
-        "summary": summary,
-        "evidence": [],
-        "status": "verified",
-        "freshness": datetime.now().isoformat(timespec="seconds"),
-        "trust": "verified",
-        "related_nodes": [],
-        "tags": [],
-    }
-    _write_jsonl(config.memory_dir / "nodes.jsonl", [existing])
-
-    executor = memory_write_executor(config)
-    request = ActionRequest(action="memory.write", args={"summary": summary, "type": "fact"})
-
-    result = executor(request)
-
-    assert result.ok is True
-    assert result.data["status"] == "deduped"
-    assert result.data["node_id"] == existing["id"]
-
-    # No second node should be written
-    lines = [l for l in (config.memory_dir / "nodes.jsonl").read_text().splitlines() if l.strip()]
-    assert len(lines) == 1, "Dedup must not append a second node"
-
-
-# ---------------------------------------------------------------------------
-# Test 2: dedup skips stale nodes → new draft node is written
-# ---------------------------------------------------------------------------
-
-def test_memory_write_dedup_skips_stale(root):
-    config = _cfg(root)
-    summary = "the project uses python 3.11 and pytest for unit testing"
-
-    stale_node = {
-        "id": "fact:stale-001",
-        "type": "fact",
-        "summary": summary,
-        "evidence": [],
-        "status": "stale",
-        "freshness": datetime.now().isoformat(timespec="seconds"),
-        "trust": "unverified",
-        "related_nodes": [],
-        "tags": [],
-    }
-    _write_jsonl(config.memory_dir / "nodes.jsonl", [stale_node])
-
-    executor = memory_write_executor(config)
-    request = ActionRequest(action="memory.write", args={"summary": summary, "type": "fact"})
-
-    # Suppress background link-infer daemon thread so the test stays clean
-    with patch("memory_os.agent_brain.executors._background_link_infer"):
-        result = executor(request)
-
-    assert result.ok is True
-    assert result.data.get("status") != "deduped", "Stale node must not trigger dedup"
-
-    lines = [l for l in (config.memory_dir / "nodes.jsonl").read_text().splitlines() if l.strip()]
-    assert len(lines) == 2, "A new draft node should have been appended alongside the stale one"
-
-
-@pytest.mark.parametrize(
-    ("score", "expected_status"),
-    [
-        (VERBATIM_QUERY_SCORE - 0.001, "draft"),
-        (VERBATIM_QUERY_SCORE, "deduped"),
-    ],
-)
-def test_memory_write_dedup_uses_shared_verbatim_score(root, score, expected_status):
-    config = _cfg(root)
-    match = {
-        "id": "fact:score-boundary",
-        "type": "fact",
-        "summary": "shared score boundary",
-        "status": "verified",
-        "search_score": score,
-    }
-    with patch.object(MemorySearcher, "search_memory", return_value=[match]), patch.object(
-        LifecycleManager, "propose", return_value=0
-    ), patch("memory_os.agent_brain.executors._background_link_infer"):
-        result = memory_write_executor(config)(ActionRequest(
-            action="memory.write",
-            args={"summary": "shared score boundary", "type": "fact"},
-        ))
-
-    assert result.data["status"] == expected_status
 
 
 # ---------------------------------------------------------------------------
@@ -364,31 +261,6 @@ def test_semantic_search_uses_configured_similarity_threshold(root, semantic):
 # Test 5: _background_link_infer lock prevents concurrent execution
 # ---------------------------------------------------------------------------
 
-def test_background_link_infer_lock(root):
-    config = _cfg(root)
-    call_count = []
-
-    def fake_run(*args, **kwargs):
-        call_count.append(1)
-
-    with patch("memory_os.toolkit.link_inferrer.LinkInferrer") as mock_cls:
-        mock_instance = MagicMock()
-        mock_instance.run.side_effect = fake_run
-        mock_cls.return_value = mock_instance
-
-        # Simulate "already running" by holding the lock externally.
-        _link_infer_lock.acquire()
-        try:
-            _background_link_infer(config)  # should skip: cannot acquire
-        finally:
-            _link_infer_lock.release()
-
-        assert len(call_count) == 0, "LinkInferrer.run must not be called while lock is held"
-
-        # Lock is now free — this call should run normally.
-        _background_link_infer(config)
-
-    assert len(call_count) == 1, "LinkInferrer.run should have been called exactly once"
 
 
 # ---------------------------------------------------------------------------
@@ -444,9 +316,7 @@ def test_graph_mapper_emits_cluster_nodes(root):
     }
     _write_jsonl(config.memory_dir / "nodes.jsonl", [existing_mem_node])
 
-    # Suppress the background link-infer daemon thread to keep the test fast.
-    with patch("memory_os.agent_brain.executors._background_link_infer"):
-        result = GraphMapper(config).run(emit_nodes=True)
+    result = GraphMapper(config).run(emit_nodes=True)
 
     assert result["status"] == "success", f"GraphMapper.run failed: {result}"
 

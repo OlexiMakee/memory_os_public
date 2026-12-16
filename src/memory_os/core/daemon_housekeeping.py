@@ -34,16 +34,7 @@ class DaemonHousekeeping:
         return self.daemon.alerts
 
     def run_telemetry_analysis(self):
-        from memory_os.toolkit.analyzer import OSPerformanceAnalyzer
-        analyzer = OSPerformanceAnalyzer(self.config)
-        result = analyzer.generate_insights()
-        status = result.get("status")
-        if status == "success":
-            self.logger.info(f"Telemetry analysis complete: {result.get('created_proposals', 0)} new proposals written.")
-        elif status == "skipped":
-            self.logger.info(f"Telemetry analysis skipped: {result.get('reason')}")
-        else:
-            self.logger.error(f"Telemetry analysis failed: {result.get('reason')}")
+        self.logger.info("Telemetry analysis skipped: analyzer removed in lean open-source build.")
 
     def auto_compact(self):
         from memory_os.core.budget import BudgetManager
@@ -231,29 +222,12 @@ class DaemonHousekeeping:
                 }, ensure_ascii=False)
                 with events_path.open("a", encoding="utf-8") as fh:
                     fh.write(relay_event + "\n")
-                from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-                try:
-                    summary = f"\n[DAEMON RELAY task={task_id}] from {sender}: {message[:120]}\n"
-                    mgr = MultiplexerManager(self.config.root_dir)
-                    target_pane = mgr.resolve_pane_target("claude")
-                    if target_pane.startswith("%"):
-                        mgr.send_keys(target_pane, summary, submit=True, unlock_buffers=True)
-                except Exception:
-                    import sys as _sys
-                    print('Ignored exception', file=_sys.stderr)
                 self._processed_done.add(done_file.name)
         except Exception as e:
             self.logger.error(f"watch_done_files error: {e}", exc_info=True)
 
     def watchdog_limits(self) -> None:
-        try:
-            from memory_os.toolkit.agent_console_scanner import AgentConsoleScanner
-            from memory_os.toolkit.quota_monitor import AgentQuotaMonitor
-            AgentConsoleScanner(self.config.root_dir).scan_once()
-            monitor = AgentQuotaMonitor(self.config.root_dir)
-            monitor.check_and_recover()
-        except Exception as e:
-            self.logger.error(f"watchdog_limits error: {e}", exc_info=True)
+        return None
 
     def task_gc(self) -> None:
         try:

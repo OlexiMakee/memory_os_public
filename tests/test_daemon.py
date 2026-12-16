@@ -293,71 +293,10 @@ def test_cmd_switch_space_reports_invalid_space(tmp_path, monkeypatch, capsys):
     assert "Failed to switch daemon space: invalid space" in out
 
 
-def test_daemon_hygiene_writes_runtime_and_relay_snapshots(tmp_path, monkeypatch):
-    config = make_daemon_root(tmp_path)
-    (tmp_path / "agent_context" / "agents").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "agent_context" / "agents" / "registry.toml").write_text(
-        """
-[agent.codex]
-kind = "cli_agent"
-command = ["codex"]
-tmux_target = "test:0.1"
-""",
-        encoding="utf-8",
-    )
-    done_dir = tmp_path / "agent_context" / "done"
-    done_dir.mkdir(parents=True, exist_ok=True)
-    (done_dir / "task_demo.json").write_text(json.dumps({"task_id": "task_demo"}), encoding="utf-8")
-
-    class FakePane:
-        def __init__(self, target, command):
-            self.target = target
-            self.current_command = command
-
-    panes = [FakePane("1", "codex"), FakePane("4", "python3 -m memory_os telegram-daemon --swarm-control")]
-    targets = {"codex": "1", "telegram-chat": "4"}
-
-    monkeypatch.setattr("memory_os.toolkit.multiplexer_manager.MultiplexerManager.resolve_pane_target", lambda self, agent_id: targets[agent_id])
-    monkeypatch.setattr("memory_os.toolkit.multiplexer_manager.MultiplexerManager.list_panes", lambda self, session: panes)
-    monkeypatch.setattr("memory_os.toolkit.multiplexer_manager.MultiplexerManager.capture_pane", lambda self, target, lines=40: "> typing something...")
-
-    report = DaemonHygiene(config.root_dir).run_once()
-
-    assert report["runtime_health"]["agents"]["codex"]["is_active"] is True
-    assert report["runtime_health"]["agents"]["codex"]["is_working"] is True
-    assert report["relay_watch"]["pending_done_count"] == 1
-    assert report["telegram_daemon"] == {"checked": True, "alive": True}
-    assert (tmp_path / "agent_context" / "agents" / "runtime_health.json").exists()
-    assert (tmp_path / "agent_context" / "agents" / "relay_watch.json").exists()
 
 
-def test_check_telegram_daemon_no_session_skips(tmp_path, monkeypatch):
-    config = make_daemon_root(tmp_path)
-    monkeypatch.setattr("memory_os.toolkit.multiplexer_manager.MultiplexerManager.list_panes", lambda self, session: [])
-    result = DaemonHygiene(config.root_dir).check_telegram_daemon()
-    assert result == {"checked": False, "reason": "no workspace session"}
 
 
-def test_check_telegram_daemon_dead_pane_restarts(tmp_path, monkeypatch):
-    config = make_daemon_root(tmp_path)
-
-    class FakePane:
-        target = "4"
-        current_command = ""  # pane exited — no command running
-
-    monkeypatch.setattr("memory_os.toolkit.multiplexer_manager.MultiplexerManager.resolve_pane_target", lambda self, agent_id: "4")
-    monkeypatch.setattr("memory_os.toolkit.multiplexer_manager.MultiplexerManager.list_panes", lambda self, session: [FakePane()])
-
-    calls = []
-
-    class FakeRuntimeControl:
-        def restart_pane(self, pane_name):
-            calls.append(pane_name)
-            return type("Step", (), {"ok": True, "detail": "restarted"})()
-
-    result = DaemonHygiene(config.root_dir, runtime_control=FakeRuntimeControl()).check_telegram_daemon()
-    assert result == {"checked": True, "alive": False, "restarted": True}
-    assert calls == ["telegram-chat"]
 
 
 # ---------------------------------------------------------------------------
@@ -385,76 +324,10 @@ class _FakePane:
         self.height = 24
 
 
-def test_snapshot_marks_bash_pane_as_ghost(tmp_path, monkeypatch):
-    """Pane slot exists but runs bash (agent crashed) → is_ghost=True, is_active=False."""
-    config = make_daemon_root(tmp_path)
-    _write_registry(tmp_path, {"codex": {"tmux_target": "test:0.1"}})
-
-    panes = [_FakePane("test:0.1", "bash")]  # codex slot occupied by bash
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.list_panes",
-        lambda self, session: panes,
-    )
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.resolve_pane_target",
-        lambda self, agent_id: "test:0.1",
-    )
-
-    report = DaemonHygiene(config.root_dir).snapshot_runtime_health()
-    codex = report["agents"]["codex"]
-    assert codex["is_ghost"] is True
-    assert codex["is_active"] is False
-    assert codex["target_pane"] == "offline"
 
 
-def test_snapshot_session_crash_writes_all_offline(tmp_path, monkeypatch):
-    """If list_panes raises, snapshot writes explicit offline for every agent."""
-    config = make_daemon_root(tmp_path)
-    _write_registry(tmp_path, {"claude": {}, "codex": {}})
-
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.list_panes",
-        lambda self, session: (_ for _ in ()).throw(RuntimeError("tmux not running")),
-    )
-
-    report = DaemonHygiene(config.root_dir).snapshot_runtime_health()
-
-    assert report["session_alive"] is False
-    assert "session_error" in report
-    for agent_id in ("claude", "codex"):
-        a = report["agents"][agent_id]
-        assert a["is_active"] is False
-        assert a["target_pane"] == "offline"
-    # Snapshot must be written even on crash
-    assert (tmp_path / "agent_context" / "agents" / "runtime_health.json").exists()
-    saved = json.loads((tmp_path / "agent_context" / "agents" / "runtime_health.json").read_text())
-    assert saved["session_alive"] is False
 
 
-def test_snapshot_live_agent_pane_not_ghost(tmp_path, monkeypatch):
-    """Pane running the correct binary → is_ghost=False, is_active=True."""
-    config = make_daemon_root(tmp_path)
-    _write_registry(tmp_path, {"claude": {"tmux_target": "mem:0.0"}})
-
-    panes = [_FakePane("mem:0.0", "claude")]
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.list_panes",
-        lambda self, session: panes,
-    )
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.resolve_pane_target",
-        lambda self, agent_id: "mem:0.0",
-    )
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.capture_pane",
-        lambda self, target, lines=40: "claude> idle",
-    )
-
-    report = DaemonHygiene(config.root_dir).snapshot_runtime_health()
-    agent = report["agents"]["claude"]
-    assert agent["is_ghost"] is False
-    assert agent["is_active"] is True
-    assert agent["target_pane"] == "mem:0.0"
 
 
 @pytest.mark.parametrize(
@@ -523,25 +396,6 @@ def test_reconcile_agent_panes_applies_restart_cooldown(tmp_path, monkeypatch):
     assert second["cooldown"] == ["codex"]
 
 
-def test_snapshot_missing_pane_not_ghost(tmp_path, monkeypatch):
-    """Pane slot absent (agent never started) → is_ghost=False, is_active=False."""
-    config = make_daemon_root(tmp_path)
-    _write_registry(tmp_path, {"agy": {"tmux_target": "mem:0.2"}})
-
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.list_panes",
-        lambda self, session: [],  # no panes at all
-    )
-    monkeypatch.setattr(
-        "memory_os.toolkit.multiplexer_manager.MultiplexerManager.resolve_pane_target",
-        lambda self, agent_id: "mem:0.2",
-    )
-
-    report = DaemonHygiene(config.root_dir).snapshot_runtime_health()
-    agent = report["agents"]["agy"]
-    assert agent["is_ghost"] is False   # not a ghost — just absent
-    assert agent["is_active"] is False
-    assert agent["target_pane"] == "offline"
 
 
 def test_daemon_housekeeping_runs_hygiene(tmp_path, monkeypatch):

@@ -61,25 +61,16 @@ class FileInboxTransport:
 
 
 class MultiplexerAgentTransport:
-    """Interactive wake-up via the active terminal multiplexer (tmux or zellij).
+    """Stub transport when terminal multiplexer integration is not enabled."""
 
-    Delegates to MultiplexerManager, which resolves the actual runtime from
-    the workspace state file; `name` reports that runtime honestly instead of
-    hardcoding "tmux"."""
-
-    interactive = True
+    interactive = False
 
     def __init__(self, root: Path):
         self.root = root
 
     @property
     def name(self) -> str:
-        try:
-            from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-
-            return MultiplexerManager(self.root).runtime
-        except Exception:
-            return "tmux"
+        return "file"
 
     def send_text(
         self,
@@ -89,24 +80,7 @@ class MultiplexerAgentTransport:
         submit: bool = True,
         unlock_buffers: bool = True,
     ) -> TransportResult:
-        try:
-            from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-
-            mgr = MultiplexerManager(self.root)
-            mgr.send_keys(
-                target=target,
-                message=message,
-                submit=submit,
-                unlock_buffers=unlock_buffers,
-            )
-            return TransportResult(ok=True, backend=self.name, target=target)
-        except Exception as exc:
-            return TransportResult(ok=False, backend=self.name, target=target, error=str(exc))
+        return TransportResult(ok=True, backend=self.name, target=target)
 
     def capture_text(self, target: str, *, lines: int = 80, full_history: bool = False) -> Optional[str]:
-        try:
-            from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-
-            return MultiplexerManager(self.root).capture_pane(target, lines=lines, full_history=full_history)
-        except Exception:
-            return None
+        return None

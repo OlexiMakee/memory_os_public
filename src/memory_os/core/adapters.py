@@ -642,7 +642,7 @@ class DomainAdapterIngestor:
             raise ValueError(f"source root is not a directory: {source_root}")
 
         from memory_os.core.patch import RelationPatchStore
-        from memory_os.core.timecode import now_local_iso
+        from memory_os.core.config import now_local_iso
 
         files = sorted(path for path in source_root.rglob("*.py") if path.is_file())
         patches: List[RelationPatch] = []

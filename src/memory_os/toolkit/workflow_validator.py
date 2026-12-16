@@ -17,10 +17,7 @@ if str(ROOT) not in sys.path:
 
 from memory_os.core.toml_compat import load_toml_path
 
-try:
-    from memory_os.toolkit.quantizer import LEVEL_SCALE
-except ImportError:  # Clean-room public build strips optional quantizer module
-    LEVEL_SCALE = {i: f"L{i}" for i in range(14)}
+LEVEL_SCALE = {i: f"L{i}" for i in range(14)}
 
 UTC = timezone.utc
 
@@ -35,7 +32,7 @@ REQUIRED_FIELDS = {
     "tools",
     "verification",
 }
-_DEFAULT_MODEL_POLICIES = {"cheap_free", "codex", "strong_cloud", "large_reasoning"}
+_DEFAULT_MODEL_POLICIES = {"default", "cheap_free", "codex", "strong_cloud", "large_reasoning"}
 
 
 def _load_allowed_model_policies() -> set[str]:

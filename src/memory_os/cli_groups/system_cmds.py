@@ -26,11 +26,10 @@ Step scale: 1 nano, 2 micro, 3 tiny, 4 little, 5 pretty little, 6 light mid,
 
 DEFAULT_AGENTS_BLOCK = """\n## Memory OS Integration
 
-- Read `agent_context/WORKFLOWS.md` before choosing task scope.
-- Route work through `product` or `memory_os`.
-- Use the 12-step scale from `nano` to `giant`.
-- For non-trivial feature work, run `python -m memory_os spec init "<title>"` and keep spec/plan/tasks traceable.
-- Run `python -m memory_os audit` before broad Memory OS changes.
+- Run `memory_os search "<topic>"` before making architectural or code changes.
+- Record durable decisions via `memory_os memory write --type fact --summary "<fact>"` and run `memory_os sync`.
+- For non-trivial feature work, run `memory_os spec init "<title>"` and keep spec/plan/tasks traceable.
+- Run `memory_os validate` and `memory_os security scan` before committing.
 """
 
 DEFAULT_WORKFLOW_TOMLS = {
@@ -56,7 +55,7 @@ step_min = 3
 step_max = 8
 level_min = 26
 level_max = 64
-model_policy = "codex"
+model_policy = "default"
 tools = ["search_memory", "validate_memory"]
 verification = ["test_run_required"]
 
@@ -92,11 +91,13 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.spec_workflow import CONSTITUTION_TEMPLATE
 
     root = Path(args.root).resolve()
+    with_workflows = bool(getattr(args, "with_workflows", False))
     actions: List[str] = []
-    write_if_missing(root / "agent_context" / "WORKFLOWS.md", DEFAULT_WORKFLOWS, actions)
+    if with_workflows:
+        write_if_missing(root / "agent_context" / "WORKFLOWS.md", DEFAULT_WORKFLOWS, actions)
     write_if_missing(
         root / "agent_context" / "HANDSHAKE.md",
-        "# Agent Handshake\n\n## Current Session Status\n- Active Agent: unknown\n- Budget Tier applied: `memory_os nano` / score 1\n- Target: Initial Memory OS bootstrap.\n",
+        "# Agent Handshake\n\n## Current Session Status\n- Active Agent: none\n- Target: Initial Memory OS bootstrap.\n",
         actions,
     )
     write_if_missing(root / "agent_context" / "development_log.md", "# Development Log\n", actions)
@@ -110,16 +111,19 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     write_if_missing(root / "memory" / "edges.jsonl", "", actions)
     write_if_missing(root / "memory" / "events.jsonl", "", actions)
     write_if_missing(root / "specs" / ".gitkeep", "", actions)
-    for filename, content in DEFAULT_WORKFLOW_TOMLS.items():
-        write_if_missing(root / "workflows" / filename, content, actions)
+    if with_workflows:
+        for filename, content in DEFAULT_WORKFLOW_TOMLS.items():
+            write_if_missing(root / "workflows" / filename, content, actions)
+    cfg_payload = {
+        "version": "0.2",
+        "created_at": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+    if with_workflows:
+        cfg_payload["workflows"] = ["product", "memory_os"]
+        cfg_payload["step_scale"] = "1..12"
     write_if_missing(
         root / "memory_os.config.json",
-        json.dumps({
-            "version": "0.1",
-            "created_at": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-            "workflows": ["product", "memory_os"],
-            "step_scale": "1..12",
-        }, indent=2, sort_keys=True) + "\n",
+        json.dumps(cfg_payload, indent=2, sort_keys=True) + "\n",
         actions,
     )
     append_if_absent(
@@ -142,8 +146,6 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 def cmd_integrate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     root = Path(args.root).resolve()
     actions: List[str] = []
-    if not (root / "agent_context" / "WORKFLOWS.md").exists():
-        write_if_missing(root / "agent_context" / "WORKFLOWS.md", DEFAULT_WORKFLOWS, actions)
     append_if_absent(root / "AGENTS.md", "## Memory OS Integration", DEFAULT_AGENTS_BLOCK, actions)
     if getattr(args, "install_git_hooks", False):
         from memory_os.toolkit.git_hooks import install_git_hooks
@@ -224,9 +226,10 @@ def cmd_validate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     errors.extend(validator.validate_events())
     errors.extend(validator.validate_proposals_file())
 
-    from memory_os.toolkit.workflow_validator import build_report as build_workflow_report
-    workflow_report = build_workflow_report(root)
-    errors.extend(f"workflows: {error}" for error in workflow_report["errors"])
+    if (root / "workflows").is_dir():
+        from memory_os.toolkit.workflow_validator import build_report as build_workflow_report
+        workflow_report = build_workflow_report(root)
+        errors.extend(f"workflows: {error}" for error in workflow_report["errors"])
 
     if errors:
         print("\n".join(errors))
@@ -389,162 +392,9 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         return 1
     return 0
 
-def cmd_ls(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    """List running memory_os instances: tmux workspace + daemon."""
-    from memory_os.toolkit.workspace import instances
 
-    root = Path(args.root).resolve() if args.root else Path.cwd()
-    info = instances(root)
 
-    if getattr(args, "json", False):
-        print(json.dumps(info, indent=2, ensure_ascii=False))
-        return 0
 
-    ws = info.get("workspace")
-    dm = info.get("daemon")
-    any_running = bool(ws or (dm and dm.get("alive")))
-
-    if ws:
-        attached = "  [attached]" if ws.get("attached") else ""
-        print(f"workspace  {ws['session']}  windows={ws['windows']}{attached}")
-    else:
-        print("workspace  (not running)")
-
-    if dm:
-        if dm.get("alive"):
-            print(f"daemon     PID {dm['pid']}  running")
-        else:
-            print("daemon     (stale pid file — process gone)")
-    else:
-        print("daemon     (not running)")
-
-    return 0
-
-def cmd_install(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    """Run universal system bootstrap and environment diagnostic."""
-    from memory_os.toolkit.bootstrap_installer import run_bootstrap
-    force = getattr(args, "force", False)
-    dry_run = getattr(args, "dry_run", False)
-    json_output = getattr(args, "json", False)
-    run_bootstrap(force=force, interactive=not json_output, dry_run=dry_run, json_output=json_output)
-    return 0
-
-def cmd_workspace(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    """Manage registered workspace profiles in ~/.memory_os/workspaces.toml."""
-    from memory_os.toolkit.workspace_registry import (
-        list_workspaces, register_workspace, unregister_workspace
-    )
-    action = getattr(args, "workspace_action", None)
-    if action == "list" or action is None:
-        ws_list = list_workspaces()
-        if getattr(args, "json", False):
-            print(json.dumps(ws_list, indent=2))
-        else:
-            print(f"\n📂 Registered Workspaces ({len(ws_list)}):\n")
-            for w in ws_list:
-                print(f"  • {w['name']} ({w['slug']}) → {w['path']}")
-            print()
-        return 0
-    elif action == "register":
-        target_path = Path(args.path).resolve() if getattr(args, "path", None) else Path.cwd()
-        name = getattr(args, "name", None)
-        slug = register_workspace(target_path, name=name)
-        print(f"Registered workspace '{slug}' -> {target_path}")
-        return 0
-    elif action == "unregister":
-        name = args.name
-        if unregister_workspace(name):
-            print(f"Unregistered workspace '{name}'.")
-            return 0
-        else:
-            print(f"Workspace '{name}' not found in registry.", file=sys.stderr)
-            return 1
-    elif action == "telegram-token":
-        from memory_os.toolkit.project_secrets import (
-            ensure_project_telegram_token,
-            project_has_telegram_token,
-            upsert_project_env,
-        )
-        target_path = Path(args.path).resolve() if getattr(args, "path", None) else config.root_dir
-        if getattr(args, "check", False):
-            print("configured" if project_has_telegram_token(target_path) else "missing")
-            return 0 if project_has_telegram_token(target_path) else 1
-        if getattr(args, "stdin", False):
-            token = sys.stdin.read().strip()
-            if not token:
-                print("No token read from stdin.", file=sys.stderr)
-                return 1
-            upsert_project_env(target_path, "TELEGRAM_BOT_TOKEN", token)
-            print(f"Project TELEGRAM_BOT_TOKEN configured in {target_path / '.env'}")
-            return 0
-        return 0 if ensure_project_telegram_token(
-            target_path,
-            interactive=sys.stdin.isatty(),
-        ) else 1
-    elif action == "status":
-        from memory_os.toolkit.workspace_runtime import WorkspaceSpec, select_workspace_runtime
-
-        runtime_name = getattr(args, "runtime", None) or os.environ.get("MEMORY_OS_WORKSPACE_RUNTIME", "auto")
-        runtime = select_workspace_runtime(runtime_name)
-        cfg = MemoryOSConfig(str(Path(config.root_dir) / "memory_os.config.json"))
-        spec = WorkspaceSpec(root=Path(config.root_dir), session_name=cfg.tmux_session_name, panes=[])
-        status = runtime.status(spec)
-        if getattr(args, "json", False):
-            print(json.dumps(status, indent=2, ensure_ascii=False))
-        else:
-            print(f"runtime: {status.get('runtime', runtime.name)}")
-            print(f"session: {status.get('session', cfg.tmux_session_name)}")
-            print(f"available: {status.get('available', False)}")
-            if "state" in status:
-                print(f"state: {status['state']}")
-            if "detail" in status:
-                print(f"detail: {status['detail']}")
-            if "state_file" in status:
-                print(f"state_file: {status['state_file']}")
-        return 0 if status.get("available") else 1
-    elif action == "clean-exited":
-        from memory_os.toolkit.workspace_runtime import ZellijWorkspaceRuntime
-
-        runtime_name = getattr(args, "runtime", "zellij")
-        if runtime_name != "zellij":
-            print("clean-exited currently supports only --runtime zellij", file=sys.stderr)
-            return 2
-        runtime = ZellijWorkspaceRuntime()
-        result = runtime.clean_exited_sessions(apply=getattr(args, "apply", False))
-        if getattr(args, "json", False):
-            print(json.dumps(result, indent=2, ensure_ascii=False))
-        else:
-            mode = "apply" if result["apply"] else "dry-run"
-            print(f"runtime: {result['runtime']}")
-            print(f"mode: {mode}")
-            if result["exited_sessions"]:
-                print("exited_sessions:")
-                for session in result["exited_sessions"]:
-                    marker = "deleted" if session in result["deleted"] else "pending"
-                    print(f"- {session}: {marker}")
-            else:
-                print("exited_sessions: none")
-            if not result["apply"]:
-                print("hint: rerun with --apply to delete listed EXITED sessions")
-        return 0
-    elif action == "restart-pane":
-        agent_id = args.name
-        root = Path(config.root_dir).resolve()
-        from memory_os.toolkit.runtime_control import RuntimeControl
-
-        step = RuntimeControl(root, config=config).restart_pane(agent_id)
-        stream = sys.stdout if step.ok else sys.stderr
-        print(step.detail, file=stream)
-        return 0 if step.ok else 1
-    return 0
-
-def cmd_zellij(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    """Launch the selected Memory OS workspace in Zellij."""
-    from memory_os.toolkit.workspace import launch_workspace
-
-    os.environ["MEMORY_OS_WORKSPACE_RUNTIME"] = "zellij"
-    launch_workspace(Path(config.root_dir))
-    return 0
 
 def cmd_run_daemon_blocking(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.core.daemon import MemoryDaemon
@@ -724,13 +574,6 @@ def cmd_release_check(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print(f"\nResult: {'OK' if result['ok'] else 'FAILED'}")
     return 0 if result["ok"] else 1
 
-def _print_workspace_runtime_doctor(config: MemoryOSConfig) -> None:
-    from memory_os.toolkit.workspace_runtime import WorkspaceSpec, workspace_runtime_diagnostics
-    from memory_os.toolkit.doctor import workspace_diagnostic_lines
-
-    spec = WorkspaceSpec(root=config.root_dir, session_name=config.tmux_session_name, panes=[])
-    for line in workspace_diagnostic_lines(workspace_runtime_diagnostics(spec)):
-        print(line)
 
 def cmd_doctor(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.doctor import DoctorService, render_doctor_text
@@ -743,30 +586,6 @@ def cmd_doctor(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0 if report["ok"] else 1
 
 
-def cmd_killall(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    """Stop and close all Memory OS processes, daemons, tmux and Zellij sessions/panes."""
-    root = Path(config.root_dir).resolve()
-    from memory_os.toolkit.workspace_runtime import ZellijWorkspaceRuntime, TmuxWorkspaceRuntime
-    from memory_os.toolkit.runtime_control import RuntimeControl
-
-    print("🛑 Shutting down all Memory OS processes, daemons, and multiplexer sessions...")
-
-    # 1. Shutdown daemons and runtime control
-    rc_result = RuntimeControl(root, config=config).shutdown_all(force=True)
-
-    # 2. Stop Zellij sessions
-    zellij = ZellijWorkspaceRuntime()
-    if zellij.is_available():
-        zellij.stop_all()
-        zellij.clean_exited_sessions(apply=True)
-
-    # 3. Stop Tmux sessions
-    tmux = TmuxWorkspaceRuntime()
-    if tmux.is_available():
-        tmux.stop_all()
-
-    print("🟢 All Memory OS processes, daemons, and Zellij/Tmux sessions have been closed.")
-    return 0
 
 
 def cmd_undo(args: argparse.Namespace, config: MemoryOSConfig) -> int:

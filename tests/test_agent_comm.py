@@ -39,49 +39,6 @@ tmux_session = "local-router"
     return tmp_path
 
 
-def test_comm_send_unlocks_tmux_logs_event_and_syncs_memory(root, monkeypatch):
-    calls = []
-
-    def fake_which(binary):
-        return f"/usr/bin/{binary}"
-
-    def fake_run(cmd, **kwargs):
-        if "list-panes" not in cmd and "capture-pane" not in cmd:
-            calls.append(cmd)
-        return __import__("subprocess").CompletedProcess(cmd, 0, stdout="", stderr="")
-
-    monkeypatch.setattr("memory_os.toolkit.agent_comm.shutil.which", fake_which)
-    monkeypatch.setattr("memory_os.toolkit.agent_comm.subprocess.run", fake_run)
-
-    comm = AgentComm(root)
-    result = comm.send("claude", "Need review", kind="TASK_ASSIGN", sender="codex", task_id="task_abc123")
-
-    assert result.ok is True
-    assert result.tmux_target == "0"
-    assert calls[0][-1] == "Escape"
-    assert calls[1][-1] == "Enter"
-    assert "Need review" in calls[2][-1]
-    assert "[SWARM MESSAGE" in calls[2][-1]
-    assert calls[3][-1] == "Enter"
-    assert len(calls) == 4
-
-    events = [json.loads(line) for line in (root / "agent_context" / "task_events.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert events[-1]["event"] == "comm.sent"
-    assert events[-1]["kind"] == "TASK_ASSIGN"
-    assert events[-1]["sender"] == "codex"
-    assert events[-1]["recipient"] == "claude"
-    assert events[-1]["task_id"] == "task_abc123"
-    assert events[-1]["tmux_target"] == "0"
-
-    inbox_path = root / "agent_context" / "inbox" / "claude.jsonl"
-    assert inbox_path.exists()
-    inbox_records = [json.loads(line) for line in inbox_path.read_text(encoding="utf-8").splitlines()]
-    assert inbox_records[-1]["kind"] == "TASK_ASSIGN"
-    assert inbox_records[-1]["message"] == "Need review"
-
-    nodes = [json.loads(line) for line in (root / "memory" / "nodes.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert nodes[-1]["type"] == "fact"
-    assert "Need review" in nodes[-1]["summary"]
 
 
 def test_comm_send_uses_file_transport_without_tmux(root, monkeypatch):
@@ -145,58 +102,8 @@ def test_comm_memory_sync_uses_user_timezone(root, monkeypatch):
     assert nodes[-1]["freshness"].endswith(("+02:00", "+03:00"))
 
 
-def test_comm_send_falls_back_to_inbox_when_tmux_wakeup_fails(root, monkeypatch):
-    monkeypatch.setenv("MEMORY_OS_AGENT_TRANSPORT", "tmux")
-    monkeypatch.setattr(
-        "memory_os.core.repository.MemoryRepository.sync_graph_nodes",
-        lambda self: None,
-    )
-
-    def broken_send(*_args, **_kwargs):
-        raise RuntimeError("tmux wake failed")
-
-    monkeypatch.setattr("memory_os.toolkit.agent_transport.MultiplexerAgentTransport.send_text", broken_send)
-
-    comm = AgentComm(root)
-    result = comm.send("agy", "Review memory efficiency", kind="TASK_ASSIGN", sender="codex", task_id="task_inbox_fallback")
-
-    assert result.ok is True
-    assert result.error == "tmux wake failed"
-    assert result.transport == "tmux:inbox-only"
-    inbox_path = root / "agent_context" / "inbox" / "agy.jsonl"
-    inbox_records = [json.loads(line) for line in inbox_path.read_text(encoding="utf-8").splitlines()]
-    assert inbox_records[-1]["message"] == "Review memory efficiency"
 
 
-def test_comm_status_report_falls_back_to_inbox_when_tmux_wakeup_fails(root, monkeypatch):
-    monkeypatch.setenv("MEMORY_OS_AGENT_TRANSPORT", "tmux")
-    monkeypatch.setattr(
-        "memory_os.core.repository.MemoryRepository.sync_graph_nodes",
-        lambda self: None,
-    )
-
-    def broken_send(*_args, **_kwargs):
-        raise RuntimeError("zellij wake failed")
-
-    monkeypatch.setattr("memory_os.toolkit.agent_transport.MultiplexerAgentTransport.send_text", broken_send)
-
-    comm = AgentComm(root)
-    result = comm.send(
-        "claude",
-        "done with fallback",
-        kind="STATUS_REPORT",
-        sender="codex",
-        task_id="task_status_fallback",
-    )
-
-    assert result.ok is True
-    assert result.error == "zellij wake failed"
-    assert result.transport == "tmux:inbox-only"
-    assert (root / "agent_context" / "done" / "task_status_fallback.json").exists()
-    inbox_path = root / "agent_context" / "inbox" / "claude.jsonl"
-    inbox_records = [json.loads(line) for line in inbox_path.read_text(encoding="utf-8").splitlines()]
-    assert inbox_records[-1]["kind"] == "STATUS_REPORT"
-    assert inbox_records[-1]["message"] == "done with fallback"
 
 
 def test_comm_send_unknown_recipient_is_file_only(root, monkeypatch):
@@ -265,33 +172,6 @@ def test_comm_direct_uses_file_transport_without_tmux(root, monkeypatch):
     assert inbox_records[-1]["message"] == "[TG_DELIVERY task=task_direct1]: /btw ping"
 
 
-def test_comm_direct_falls_back_to_inbox_when_tmux_wakeup_fails(root, monkeypatch):
-    monkeypatch.setenv("MEMORY_OS_AGENT_TRANSPORT", "tmux")
-    monkeypatch.setattr(
-        "memory_os.core.repository.MemoryRepository.sync_graph_nodes",
-        lambda self: None,
-    )
-
-    def broken_send(*_args, **_kwargs):
-        raise RuntimeError("zellij wake failed")
-
-    monkeypatch.setattr("memory_os.toolkit.agent_transport.MultiplexerAgentTransport.send_text", broken_send)
-
-    comm = AgentComm(root)
-    result = comm.send_direct(
-        "agy",
-        "[TG_DELIVERY task=task_direct2]: ping",
-        sender="telegram",
-        task_id="task_direct2",
-    )
-
-    assert result.ok is True
-    assert result.kind == "DIRECT"
-    assert result.error == "zellij wake failed"
-    assert result.transport == "tmux:inbox-only"
-    inbox_path = root / "agent_context" / "inbox" / "agy.jsonl"
-    inbox_records = [json.loads(line) for line in inbox_path.read_text(encoding="utf-8").splitlines()]
-    assert inbox_records[-1]["message"] == "[TG_DELIVERY task=task_direct2]: ping"
 
 
 def test_comm_inbox_combines_tasks_and_messages(root):
@@ -331,45 +211,6 @@ def test_comm_inbox_combines_tasks_and_messages(root):
     assert "Please review the latest patch" in text
 
 
-def test_comm_status_reports_tmux_targets_and_recent_events(root, monkeypatch):
-    monkeypatch.setattr("memory_os.toolkit.agent_comm.shutil.which", lambda _binary: "/usr/bin/tmux")
-    monkeypatch.setattr(
-        "memory_os.toolkit.agent_comm.subprocess.run",
-        lambda *args, **kwargs: __import__("subprocess").CompletedProcess(args[0], 0, stdout="", stderr=""),
-    )
-
-    events_path = root / "agent_context" / "task_events.jsonl"
-    with events_path.open("a", encoding="utf-8") as fh:
-        fh.write(
-            json.dumps(
-                {
-                    "ts": "2026-06-28T13:05:00+00:00",
-                    "event": "comm.sent",
-                    "kind": "STATUS_REPORT",
-                    "sender": "codex",
-                    "recipient": "claude",
-                    "message": "ping",
-                    "tmux_target": "0",
-                },
-                ensure_ascii=False,
-            )
-            + "\n"
-        )
-    quota_path = root / "agent_context" / "agents" / "quota_monitor_state.json"
-    quota_path.write_text(
-        json.dumps({"claude": {"has_limit": False, "usage": {"5h": 12, "week": 34}}}),
-        encoding="utf-8",
-    )
-
-    status = AgentComm(root).status()
-    text = format_status_text(status)
-    assert status["multiplexer_available"] is True
-    assert status["tmux_targets"]["claude"] == "0"
-    assert status["tmux_targets"]["codex"] == "4"
-    assert status["message_events"] == 1
-    assert status["recent_events"][-1]["message"] == "ping"
-    assert "tmux_targets" in text
-    assert "5h:12% | Week:34%" in text
 
 
 def test_comm_resume_report_uses_user_timezone_and_recent_status_reports(root, monkeypatch):
@@ -606,37 +447,3 @@ def test_rotate_noop_below_keep(root):
     assert comm.rotate_events(keep=1000) is None
 
 
-def test_interactive_prompt_auto_resolve(root, monkeypatch):
-    calls = []
-    pane_buffer = "Proposing command...\nDo you want to run this command? [y/N]"
-
-    class FakeMultiplexerManager:
-        def __init__(self, root_dir):
-            self.root = root_dir
-        def resolve_pane_target(self, target):
-            return "pane_123"
-        def capture_pane(self, target, lines=30, full_history=False):
-            return pane_buffer
-        def send_keys(self, target, keys, submit=True, unlock_buffers=False):
-            calls.append(("send_keys", target, keys))
-        @staticmethod
-        def is_available():
-            return True
-
-    monkeypatch.setattr("memory_os.toolkit.agent_comm.shutil.which", lambda _binary: "/usr/bin/tmux")
-    monkeypatch.setattr("memory_os.toolkit.multiplexer_manager.MultiplexerManager", FakeMultiplexerManager)
-    
-    monkeypatch.setattr(
-        "memory_os.toolkit.agent_comm.MultiplexerAgentTransport.send_text",
-        lambda self, target, message, submit, unlock_buffers: __import__("collections").namedtuple("Result", ["ok", "backend", "error"])(True, "tmux", None)
-    )
-
-    comm = AgentComm(root)
-    
-    prompt = comm.get_interactive_prompt("codex")
-    assert prompt is not None
-    assert "Do you want to run this command?" in prompt["question"]
-    assert prompt["suggested_answers"] == ["y", "n"]
-
-    comm.send("codex", "Run checkout task", kind="TASK_ASSIGN", sender="claude", task_id="task_auto_resolve")
-    assert ("send_keys", "pane_123", "y") in calls

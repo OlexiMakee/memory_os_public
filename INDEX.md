@@ -31,8 +31,6 @@ Static documentation explaining the deep technical architecture of Memory OS.
 * [Compaction](src/memory_os/docs/encyclopedia/compaction.md) — Merging and compressing memories via LLMs.
 * [Lifecycle](src/memory_os/docs/encyclopedia/lifecycle.md) — Node status and freshness transitions.
 * [Roadmap (Technical)](src/memory_os/docs/encyclopedia/roadmap.md) — Specific technical evolution phases.
-* [LoRA Skill Adapters](src/memory_os/docs/encyclopedia/lora_training.md) — Local-first dataset/training-script prep for custom per-skill LoRA adapters (training runs on separate GPU hardware).
-* [Agent Brain](src/memory_os/docs/encyclopedia/agent_brain.md) — Base-model action core + Orchestrator + Responder split: philosophy, architecture, and interfaces (tested today with no model; real adapter trained on separate GPU hardware).
 
 ---
 

@@ -23,10 +23,6 @@ def test_doctor_json_is_structured_and_queries_database(tmp_path, monkeypatch, c
     MemoryOS(config)
 
     monkeypatch.setattr("memory_os.core.llm_service._discover_ollama_model", lambda host: None)
-    monkeypatch.setattr(
-        "memory_os.toolkit.workspace_runtime.workspace_runtime_diagnostics",
-        lambda spec: {"runtimes": {}, "zellij_exited_sessions": []},
-    )
 
     exit_code = cmd_doctor(argparse.Namespace(format="json"), config)
 

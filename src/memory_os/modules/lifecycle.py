@@ -8,7 +8,7 @@ from memory_os.core.repository import MemoryRepository
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.node_stats import NodeStatsStore
 from memory_os.core.storage import FileSystemMemoryStorage
-from memory_os.core.timecode import now_local_iso
+from memory_os.core.config import now_local_iso
 
 PROMOTABLE_NODE_TYPES = frozenset({"rule", "fact", "variable", "connector", "config", "policy", "module_cluster"})
 

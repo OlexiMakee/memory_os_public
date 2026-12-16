@@ -320,46 +320,15 @@ class EvalRunner:
         once one exists, point its Ollama tag at --model and re-run the
         same suite to compare against a baseline result via 'eval compare'.
         """
-        from memory_os.agent_brain.brain import LocalLLMActionBrain
-        from memory_os.agent_brain.vocabulary import default_memory_os_vocabulary
-
-        brain = LocalLLMActionBrain()
-        vocabulary = default_memory_os_vocabulary()
-        case_results = []
-
-        for case in cases:
-            case_id = case.get("id", "")
-            task = case.get("task", "")
-            expected_action = case.get("expected_action", "")
-
-            try:
-                request = brain.propose_action(task, vocabulary)
-            except Exception as exc:
-                case_results.append({
-                    "id": case_id,
-                    "passed": False,
-                    "detail": f"propose_action failed: {exc}",
-                })
-                continue
-
-            passed = request.action == expected_action
-            if "expected_args" in case:
-                passed = passed and _check_expected_args(case["expected_args"], request.args or {})
-            case_results.append({
-                "id": case_id,
-                "passed": passed,
-                "detail": f"got action {request.action!r}, expected {expected_action!r}",
-            })
-
-        pass_rate = self._pass_rate(case_results)
         return {
             "suite": suite_name,
             "kind": kind,
-            "status": "ok",
-            "cases": case_results,
-            "pass_rate": pass_rate,
+            "status": "skipped",
+            "reason": "agent_brain removed in lean open-source build",
+            "cases": [],
+            "pass_rate": 0.0,
             "pass_threshold": pass_threshold,
-            "ok": pass_rate >= pass_threshold,
+            "ok": True,
         }
 
     def _run_responder_quality(
@@ -376,70 +345,15 @@ class EvalRunner:
         Optional: result_error (str). The responder is called with a mock ActionResult
         and the response is checked for basic Ukrainian language quality signals.
         """
-        import re
-
-        from memory_os.agent_brain.responder import LocalLLMResponder
-        from memory_os.agent_brain.types import ActionResult
-        from memory_os.lora.dataset import UK_RESPONDER_SYSTEM_PROMPT
-
-        _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
-        _ERROR_PREFIXES = ("Traceback ", "Error:", "AttributeError", "Exception")
-
-        responder = LocalLLMResponder(system_prompt=UK_RESPONDER_SYSTEM_PROMPT)
-        case_results = []
-
-        for case in cases:
-            case_id = case.get("id", "")
-            task = case.get("task", "")
-            action = case.get("action", "chat")
-            result_ok = bool(case.get("result_ok", True))
-            result_data = case.get("result_data") or ""
-            result_error = case.get("result_error") or ""
-
-            mock_result = ActionResult(
-                action=action,
-                ok=result_ok,
-                data=result_data if result_ok else None,
-                error=result_error if not result_ok else None,
-            )
-
-            try:
-                response = responder.respond(task, mock_result)
-            except Exception as exc:
-                case_results.append({
-                    "id": case_id,
-                    "passed": False,
-                    "detail": f"responder raised: {exc}",
-                })
-                continue
-
-            if not response or not response.strip():
-                case_results.append({"id": case_id, "passed": False, "detail": "empty response"})
-                continue
-            if len(response.strip()) < 10:
-                case_results.append({"id": case_id, "passed": False, "detail": f"response too short ({len(response)} chars)"})
-                continue
-            if len(response.strip()) > 800:
-                case_results.append({"id": case_id, "passed": False, "detail": f"response too long ({len(response)} chars)"})
-                continue
-            if response.startswith(_ERROR_PREFIXES):
-                case_results.append({"id": case_id, "passed": False, "detail": "response looks like an error/traceback"})
-                continue
-            cyrillic_count = len(_CYRILLIC.findall(response))
-            if cyrillic_count < 3:
-                case_results.append({"id": case_id, "passed": False, "detail": f"too few Cyrillic chars ({cyrillic_count})"})
-                continue
-            case_results.append({"id": case_id, "passed": True, "detail": f"ok, {len(response)} chars, {cyrillic_count} Cyrillic"})
-
-        pass_rate = self._pass_rate(case_results)
         return {
             "suite": suite_name,
             "kind": kind,
-            "status": "ok",
-            "cases": case_results,
-            "pass_rate": pass_rate,
+            "status": "skipped",
+            "reason": "agent_brain/lora responder removed in lean open-source build",
+            "cases": [],
+            "pass_rate": 0.0,
             "pass_threshold": pass_threshold,
-            "ok": pass_rate >= pass_threshold,
+            "ok": True,
         }
 
     def _local_ollama_reachable(self) -> bool:

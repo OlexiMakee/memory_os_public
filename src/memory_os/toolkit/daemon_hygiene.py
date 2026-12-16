@@ -9,18 +9,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from memory_os.toolkit.agent_registry import load_agent_registry
-from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-from memory_os.toolkit.runtime_control import RuntimeControl
 from memory_os.toolkit.task_kernel import TaskKernel
 
 
 class DaemonHygiene:
-    def __init__(self, root: Path, runtime_control: Optional[RuntimeControl] = None):
+    def __init__(self, root: Path, runtime_control: Optional[Any] = None):
         self.root = root
         self.runtime_health_path = root / "agent_context" / "agents" / "runtime_health.json"
         self.relay_watch_path = root / "agent_context" / "agents" / "relay_watch.json"
         self.reconcile_state_path = root / "agent_context" / "agents" / "reconcile_state.json"
-        self.runtime_control = runtime_control or RuntimeControl(root)
+        self.runtime_control = runtime_control
 
     @staticmethod
     def _write_json(path: Path, payload: Dict[str, Any]) -> None:
@@ -57,88 +55,24 @@ class DaemonHygiene:
         return executable in expected
 
     def snapshot_runtime_health(self) -> Dict[str, Any]:
-        mgr = MultiplexerManager(self.root)
         registry = load_agent_registry(self.root).get("agent", {})
-
-        # --- session-level fault isolation -----------------------------------
-        # If the multiplexer session is gone or unreachable, we must write an
-        # explicit "all offline" snapshot so callers never read a stale cache.
-        try:
-            panes = mgr.list_panes(mgr.session_name)
-            session_alive = bool(panes)
-        except Exception as exc:
-            payload = {
-                "ts": time.time(),
-                "runtime": getattr(mgr, "runtime", "unknown"),
-                "session_name": getattr(mgr, "session_name", ""),
-                "session_alive": False,
-                "session_error": str(exc),
-                "pane_count": 0,
-                "agents": {
-                    agent_id: {
-                        "target_pane": "offline",
-                        "is_active": False,
-                        "is_working": False,
-                        "is_ghost": False,
-                        "pane_command": "",
-                    }
-                    for agent_id, spec in registry.items()
-                    if spec.get("kind") == "cli_agent"
-                },
-            }
-            self._write_json(self.runtime_health_path, payload)
-            return payload
-        # ---------------------------------------------------------------------
-
-        # Build a lookup from target-string → pane for O(1) matching.
-        pane_by_target: Dict[str, Any] = {str(p.target): p for p in panes}
-
-        agents: Dict[str, Any] = {}
-        for agent_id, spec in registry.items():
-            if spec.get("kind") != "cli_agent":
-                continue
-
-            try:
-                target = mgr.resolve_pane_target(agent_id)
-            except Exception:
-                target = agent_id
-
-            pane = pane_by_target.get(str(target))
-
-            # --- ghost detection ---------------------------------------------
-            # A pane that exists in the multiplexer list but whose current
-            # process is not the expected agent binary is a ghost: the slot is
-            # occupied by a dead shell or an unrelated process.
-            pane_command = pane.current_command if pane else ""
-            pane_found = pane is not None
-            pane_alive = pane_found and self._agent_pane_alive(agent_id, pane_command)
-            is_ghost = pane_found and not pane_alive
-            # -----------------------------------------------------------------
-
-            is_working = False
-            if pane_alive:
-                try:
-                    pane_text = mgr.capture_pane(target, lines=40)
-                    from memory_os.toolkit.usage_probe import pane_is_idle
-                    is_working = not pane_is_idle(pane_text)
-                except Exception:
-                    is_working = False
-
-            agents[agent_id] = {
-                "target_pane": target if pane_alive else "offline",
-                "is_active": pane_alive,
-                "is_working": is_working,
-                "is_ghost": is_ghost,
-                "pane_command": pane_command,
-            }
-
         payload = {
             "ts": time.time(),
-            "runtime": mgr.runtime,
-            "session_name": mgr.session_name,
-            "session_alive": session_alive,
-            "pane_count": len(panes),
-            "agents": agents,
+            "runtime": "headless",
+            "session_name": "",
+            "session_alive": False,
+            "pane_count": 0,
+            "agents": {
+                agent_id: {
+                    "target_pane": "offline",
+                    "is_active": False,
+                    "is_working": False,
+                    "is_ghost": False,
+                    "pane_command": "",
+                }
+                for agent_id, spec in registry.items()
+                if spec.get("kind") == "cli_agent"
+            },
         }
         self._write_json(self.runtime_health_path, payload)
         return payload
@@ -179,33 +113,7 @@ class DaemonHygiene:
         return payload
 
     def check_telegram_daemon(self, stale_after_seconds: float = 120.0) -> Dict[str, Any]:
-        """Restart the telegram-chat pane if it exited or its process is gone.
-
-        Symmetric to telegram_polling._watch_core_daemon (which restarts the
-        core daemon from the telegram side) — closes the mutual-watchdog loop
-        so neither half of the swarm relay can silently die unnoticed.
-        """
-        mgr = MultiplexerManager(self.root)
-        panes = mgr.list_panes(mgr.session_name)
-        if not panes:
-            # No live workspace session at all (daemon running standalone,
-            # outside a tmux/zellij launch) — nothing to watch or restart.
-            return {"checked": False, "reason": "no workspace session"}
-
-        target = mgr.resolve_pane_target("telegram-chat")
-        pane = next((p for p in panes if str(p.target) == str(target)), None)
-        alive = bool(pane) and "telegram-daemon" in (pane.current_command or "")
-        if alive:
-            return {"checked": True, "alive": True}
-
-        try:
-            step = self.runtime_control.restart_pane("telegram-chat")
-            result = {"checked": True, "alive": False, "restarted": step.ok}
-            if not step.ok:
-                result["error"] = step.detail
-            return result
-        except Exception as exc:
-            return {"checked": True, "alive": False, "restarted": False, "error": str(exc)}
+        return {"checked": False, "reason": "telegram daemon removed in lean open-source build"}
 
     def reconcile_agent_panes(
         self,

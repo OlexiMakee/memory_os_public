@@ -18,11 +18,6 @@ def test_cli_smoke_doctor():
     result = run_cli("doctor")
     assert result.returncode == 0, f"doctor failed. STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
 
-def test_cli_smoke_ls():
-    """Ensure `ls` command runs without crashing."""
-    result = run_cli("ls")
-    assert result.returncode == 0, f"ls failed. STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
-
 def test_cli_smoke_search_help():
     """Ensure `search --help` command runs without crashing."""
     result = run_cli("search", "--help")

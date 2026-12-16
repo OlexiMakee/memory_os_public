@@ -287,7 +287,11 @@ def audit(root: Path = ROOT) -> Dict[str, Any]:
         "capsule_validation_errors": validation_errors,
         "proposal_validation_errors": validator.validate_proposals_file(config.proposals_file),
         "memory_lifecycle": inspect_memory_lifecycle(root),
-        "workflow_manifest": build_workflow_report(root),
+        "workflow_manifest": (
+            build_workflow_report(root)
+            if (root / "workflows").is_dir()
+            else {"ok": True, "skipped": True, "errors": [], "workflows": []}
+        ),
         "roadmap": roadmap_system_status(read_text(config.root_dir / "agent_context" / "GLOBAL_ROADMAP.md")),
         "proposal_auto_transitions": auto_messages,
     }

@@ -7,102 +7,20 @@ from pathlib import Path
 from memory_os import MemoryOSConfig
 
 UTC = timezone.utc
-def cmd_models(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    if args.models_action == "recommend":
-        from memory_os.toolkit.model_catalog import recommend_models
 
-        result = recommend_models()
-        if getattr(args, "format", "text") == "json":
-            print(json.dumps(result, indent=2, ensure_ascii=False))
-            return 0
 
-        hardware = result["hardware"]
-        ram_gb = hardware["ram_gb"]
-        vram_gb = hardware["vram_gb"]
-        recommendations = result["recommendations"]
+def cmd_idea(args: argparse.Namespace, config: MemoryOSConfig) -> int:
+    from memory_os.toolkit.prompt_registry import PromptRegistry, idea_expand_dry_run
 
-        print("System Hardware:")
-        print(f"  CPU Cores : {hardware['cpu_cores']}")
-        print(f"  System RAM: {ram_gb:.2f} GB")
-        print(f"  GPU VRAM  : {vram_gb:.2f} GB" if vram_gb > 0 else "  GPU VRAM  : None detected")
-        print()
-        
-        headers = ["Model", "Installed", "Params", "Quant", "Min RAM", "Min VRAM", "Status", "Sug. Ctx", "Reason"]
-        rows = [
-            {
-                "name": recommendation["name"],
-                "installed": "Yes" if recommendation["installed"] else "No",
-                "params": recommendation["parameter_size"],
-                "quant": recommendation["quantization"],
-                "min_ram": f"{recommendation['min_ram_gb']:.1f} GB",
-                "min_vram": (
-                    f"{recommendation['min_vram_gb']:.1f} GB"
-                    if recommendation["min_vram_gb"] > 0
-                    else "N/A"
-                ),
-                "status": recommendation["status"],
-                "reason": recommendation["reason"],
-                "suggested_ctx": recommendation["suggested_context"],
-            }
-            for recommendation in recommendations
-        ]
-        col_widths = {h: len(h) for h in headers}
-        for r in rows:
-            col_widths["Model"] = max(col_widths["Model"], len(r["name"]))
-            col_widths["Installed"] = max(col_widths["Installed"], len(r["installed"]))
-            col_widths["Params"] = max(col_widths["Params"], len(r["params"]))
-            col_widths["Quant"] = max(col_widths["Quant"], len(r["quant"]))
-            col_widths["Min RAM"] = max(col_widths["Min RAM"], len(r["min_ram"]))
-            col_widths["Min VRAM"] = max(col_widths["Min VRAM"], len(r["min_vram"]))
-            col_widths["Status"] = max(col_widths["Status"], len(r["status"]))
-            col_widths["Sug. Ctx"] = max(col_widths["Sug. Ctx"], len(r["suggested_ctx"]))
-            col_widths["Reason"] = max(col_widths["Reason"], len(r["reason"]))
-            
-        header_row = " | ".join(h.ljust(col_widths[h]) for h in headers)
-        separator_row = "-+-".join("-" * col_widths[h] for h in headers)
-        print(header_row)
-        print(separator_row)
-        for r in rows:
-            row_str = " | ".join([
-                r["name"].ljust(col_widths["Model"]),
-                r["installed"].ljust(col_widths["Installed"]),
-                r["params"].ljust(col_widths["Params"]),
-                r["quant"].ljust(col_widths["Quant"]),
-                r["min_ram"].ljust(col_widths["Min RAM"]),
-                r["min_vram"].ljust(col_widths["Min VRAM"]),
-                r["status"].ljust(col_widths["Status"]),
-                r["suggested_ctx"].ljust(col_widths["Sug. Ctx"]),
-                r["reason"].ljust(col_widths["Reason"]),
-            ])
-            print(row_str)
-            
-    return 0
-
-def cmd_quantize(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.quantizer import calculate_score, resolve_profile
-
-    legacy_score = calculate_score(
-        args.task,
-        risk=args.risk,
-        volume=args.volume,
-        uncertainty=args.uncertainty,
-    )
-    result = {
-        "task": args.task,
-        "legacy_score": legacy_score,
-        **resolve_profile(legacy_score),
-    }
+    registry = PromptRegistry(config)
+    rendered = idea_expand_dry_run(registry, args.text)
     if args.format == "json":
-        print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+        print(json.dumps({"text": args.text, "rendered_prompt": rendered}, indent=2))
     else:
-        print(f"Task: {result['task']}")
-        print(f"Legacy Score: {result['legacy_score']}/100")
-        print(f"Step Score: {result['step_score']}/12")
-        print(f"Step Name: {result['step_name']}")
-        print(f"Workflow ID: {result['workflow_id']}")
-        print(f"Model Policy: {result['model_policy']}")
-        print(f"Escalate: {str(result['escalate']).lower()}")
+        print(rendered)
+        print("\n(rendered only — no LLM call was made; pass this prompt to a provider yourself)")
     return 0
+
 
 def cmd_eval(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.eval_runner import EvalRunner
@@ -187,26 +105,16 @@ def cmd_budget(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
 def cmd_adapters_audit(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.adapters import (
-        ollama_adapter, litellm_adapter, markitdown_adapter, otel_exporter, duckdb_adapter,
-        qdrant_adapter, phoenix_exporter, langfuse_exporter, mlflow_exporter, pydantic_ai_bridge,
-        vllm_provider, mcp_adapter, telegram_adapter, discord_adapter,
+        ollama_adapter, litellm_adapter, otel_exporter,
+        pydantic_ai_bridge, mcp_adapter,
     )
 
     report = {
         "ollama": ollama_adapter.OllamaAdapter().audit(),
         "litellm": litellm_adapter.LiteLLMAdapter().audit(),
-        "markitdown": markitdown_adapter.MarkItDownAdapter().audit(),
         "otel": otel_exporter.OtelExporter(config).audit(),
-        "duckdb": duckdb_adapter.DuckDBAdapter(config).audit(),
-        "qdrant": qdrant_adapter.QdrantAdapter().audit(),
-        "phoenix": phoenix_exporter.PhoenixExporter(config).audit(),
-        "langfuse": langfuse_exporter.LangfuseExporter(config).audit(),
-        "mlflow": mlflow_exporter.MLflowExporter(config).audit(),
         "pydantic_ai": pydantic_ai_bridge.audit(),
-        "vllm": vllm_provider.VLLMProvider().audit(),
         "mcp": mcp_adapter.audit(),
-        "telegram": telegram_adapter.TelegramAdapter().audit(),
-        "discord": discord_adapter.DiscordAdapter().audit(),
     }
     if args.format == "json":
         print(json.dumps(report, indent=2))

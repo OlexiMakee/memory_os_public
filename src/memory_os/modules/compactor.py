@@ -16,7 +16,7 @@ from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.core.llm_service import DefaultLlmProviderService
 from memory_os.core.llm_json import strip_json_code_fence
 from memory_os.core.scheduler import HardwareScheduler
-from memory_os.core.timecode import now_local_iso
+from memory_os.core.config import now_local_iso
 from memory_os.modules.lifecycle import PROMOTABLE_NODE_TYPES
 from memory_os.modules.validator import EvolutionGate, VALID_EDGE_TYPES
 

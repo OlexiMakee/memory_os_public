@@ -23,7 +23,7 @@ from memory_os.core.repository import MemoryRepository
 from memory_os.core.safe_id import validate_safe_id, validate_safe_node_id
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.core.models import MemoryNode
-from memory_os.core.timecode import now_local_iso
+from memory_os.core.config import now_local_iso
 from memory_os.toolkit.agent_limits import agent_limit_active, format_agent_limit_summary
 from memory_os.toolkit.agent_comm_store import AgentCommStore, utc_now_iso
 from memory_os.toolkit.agent_registry import load_agent_registry
@@ -212,15 +212,13 @@ class AgentComm:
         return self._resolve_tmux_target(recipient)
 
     def _resolve_tmux_target(self, recipient: str, tmux_target: Optional[str] = None) -> str:
-        from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-        return MultiplexerManager(self.root).resolve_pane_target(tmux_target or recipient)
+        return tmux_target or recipient
 
     def resolve_delivery_target(self, recipient: str, target: Optional[str] = None) -> str:
         return self._resolve_tmux_target(recipient, tmux_target=target)
 
     def _multiplexer_available(self) -> bool:
-        from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-        return MultiplexerManager.is_available()
+        return False
 
     def _send_tmux_keys(self, target: str, message: str, unlock_buffers: bool = True) -> None:
         result = MultiplexerAgentTransport(self.root).send_text(
@@ -296,31 +294,12 @@ class AgentComm:
         return self.store.write_done_signal(task_id, sender, message)
 
     def get_interactive_prompt(self, agent_id: str, tmux_target: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Checks if the target agent pane currently displays an interactive question/prompt."""
-        target = self._resolve_tmux_target(agent_id, tmux_target=tmux_target)
-        try:
-            from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-            mgr = MultiplexerManager(self.root)
-            output = mgr.capture_pane(target, lines=30, full_history=True)
-            if output:
-                from memory_os.toolkit.console_parser import get_parser
-                parsed = get_parser(agent_id).parse(agent_id, output)
-                if parsed.get("interactive_question") and parsed.get("suggested_answers"):
-                    return {
-                        "question": parsed["interactive_question"],
-                        "suggested_answers": parsed["suggested_answers"],
-                    }
-        except Exception as _e:
-            import sys as _sys
-            print(f'Ignored exception: {_e}', file=_sys.stderr)
+        """Interactive console pane scraping is disabled in lean headless mode."""
         return None
 
     def answer_interactive_prompt(self, agent_id: str, answer: str, tmux_target: Optional[str] = None) -> None:
-        """Answers the interactive question in the agent's console pane."""
-        target = self._resolve_tmux_target(agent_id, tmux_target=tmux_target)
-        from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-        mgr = MultiplexerManager(self.root)
-        mgr.send_keys(target, answer, submit=True, unlock_buffers=False)
+        """No-op in lean headless mode."""
+        return None
 
     def auto_resolve_pending_prompt(self, agent_id: str, target: str) -> None:
         """Helper to automatically detect and auto-confirm y/n prompts on the target pane."""
@@ -398,14 +377,6 @@ class AgentComm:
         try:
             if kind == "STATUS_REPORT":
                 self._write_done_signal(task_id, sender, normalized_message)
-                # closed task = fresh rollout data; refresh usage immediately
-                if sender == "codex":
-                    try:
-                        from memory_os.toolkit.quota_harvester import refresh_quota_state
-                        refresh_quota_state(self.root, ttl=0.0)
-                    except Exception as _e:
-                        import sys as _sys
-                        print(f'Ignored exception: {_e}', file=_sys.stderr)
             if target:
                 if worktree_path and getattr(self.transport, "interactive", False):
                     import shlex
@@ -671,12 +642,7 @@ class AgentComm:
         except Exception:
             agent_health = {}
 
-        try:
-            from memory_os.toolkit.quota_harvester import refresh_quota_state
-
-            quota_state = refresh_quota_state(self.root)
-        except Exception:
-            quota_state = {}
+        quota_state: Dict[str, Any] = {}
 
         return {
             "multiplexer_available": self._multiplexer_available(),

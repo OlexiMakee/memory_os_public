@@ -284,7 +284,7 @@ def cmd_codebase(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 def cmd_triage(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.core.storage import FileSystemMemoryStorage
     from memory_os.core.repository import MemoryRepository
-    from memory_os.core.timecode import now_local_iso
+    from memory_os.core.config import now_local_iso
     from memory_os.toolkit.memory_graph_service import MemoryGraphService
 
     storage = FileSystemMemoryStorage()
@@ -427,7 +427,7 @@ def cmd_review(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 def cmd_approve(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.core.repository import MemoryRepository
     from memory_os.core.storage import FileSystemMemoryStorage
-    from memory_os.core.timecode import now_local_iso
+    from memory_os.core.config import now_local_iso
 
     repo = MemoryRepository(FileSystemMemoryStorage(), config)
     node_id = args.node_id

@@ -19,7 +19,7 @@ class DoctorService:
         config_file = self.root / "memory_os.config.json"
         directories = [
             {"name": name, "exists": (self.root / name).is_dir()}
-            for name in ("memory", "agent_context", "workflows")
+            for name in ("memory", "agent_context")
         ]
         files = [
             self._file_report("nodes.jsonl", self.config.memory_dir / "nodes.jsonl"),
@@ -48,18 +48,6 @@ class DoctorService:
         evidence = self._evidence_report()
         daemon = self._daemon_report()
 
-        try:
-            from memory_os.toolkit.workspace_runtime import WorkspaceSpec, workspace_runtime_diagnostics
-
-            spec = WorkspaceSpec(
-                root=self.root,
-                session_name=self.config.tmux_session_name,
-                panes=[],
-            )
-            workspace = workspace_runtime_diagnostics(spec)
-        except Exception as exc:
-            workspace = {"error": str(exc), "runtimes": {}, "zellij_exited_sessions": []}
-
         ok = (
             all(item["exists"] for item in directories)
             and all(item["exists"] for item in files)
@@ -80,7 +68,6 @@ class DoctorService:
             "disk": disk,
             "evidence": evidence,
             "daemon": daemon,
-            "workspace": workspace,
         }
 
     @staticmethod
@@ -161,28 +148,6 @@ class DoctorService:
                 return {"state": "dead", "pid": pid, "error": ""}
         except Exception as exc:
             return {"state": "error", "pid": None, "error": str(exc)}
-
-
-def workspace_diagnostic_lines(report: Dict[str, Any]) -> List[str]:
-    if report.get("error"):
-        return [f"  [!] Workspace runtime diagnostics failed: {report['error']}"]
-    lines = []
-    for runtime_name, status in report.get("runtimes", {}).items():
-        state = status.get("state")
-        if status.get("available"):
-            suffix = f"state={state}" if state else "available"
-            lines.append(f"  [✓] Workspace runtime {runtime_name}: {suffix}")
-        else:
-            lines.append(f"  [!] Workspace runtime {runtime_name}: {state or 'unavailable'}")
-        if status.get("detail"):
-            lines.append(f"      - {status['detail']}")
-    exited = report.get("zellij_exited_sessions", [])
-    if exited:
-        lines.append(
-            f"  [!] Zellij exited sessions: {', '.join(exited)} — "
-            "run 'memory_os workspace clean-exited --runtime zellij --apply'"
-        )
-    return lines
 
 
 def render_doctor_text(report: Dict[str, Any]) -> str:
@@ -290,7 +255,6 @@ def render_doctor_text(report: Dict[str, Any]) -> str:
     else:
         lines.append("  [ ] Background Daemon: STOPPED")
 
-    lines.extend(workspace_diagnostic_lines(report["workspace"]))
     lines.append("")
     lines.append(
         "Doctor diagnostics: ALL CRITICAL PATHS OK"

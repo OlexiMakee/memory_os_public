@@ -26,40 +26,6 @@ def cmd_snapshot(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print(json.dumps(snapshot, indent=2, ensure_ascii=False))
     return 0
 
-def cmd_ingest(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.adapters.markitdown_adapter import MarkItDownAdapter
-    from memory_os.core.file_policy import load_export_ignore_patterns, resolve_ingest_path
-
-    export_ignore_patterns = load_export_ignore_patterns(config.root_dir)
-    resolved_path, decision = resolve_ingest_path(
-        args.path,
-        config.root_dir,
-        allow_outside_root=args.allow_outside_root,
-        include_private=args.include_private,
-        export_ignore_patterns=export_ignore_patterns,
-    )
-    if not decision.allowed:
-        result = {
-            "ok": False,
-            "detail": decision.reason,
-            "source_path": args.path,
-        }
-    else:
-        result = MarkItDownAdapter().convert(
-            str(resolved_path),
-            dry_run=not args.write,
-            allowed_root=config.root_dir,
-            allow_outside_root=args.allow_outside_root,
-        )
-    if args.format == "json":
-        print(json.dumps(result, indent=2))
-    else:
-        if not result["ok"]:
-            print(f"Error: {result['detail']}", file=sys.stderr)
-        else:
-            print(f"Converted {result['source_path']} ({result['source_bytes']} bytes, sha256={result['source_sha256'][:16]})")
-            print(result["markdown_text"][:2000])
-    return 0 if result["ok"] else 1
 
 def cmd_change_size(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.review_pack import change_size_report
@@ -470,21 +436,6 @@ def cmd_memory_revert(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             print(f"Restored '{args.node_id}' as draft. Run 'memory_os transition' to re-verify it.")
     return 0 if result["ok"] else 1
 
-def cmd_memory_normalize_timecodes(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.modules.timecode_normalizer import TimecodeNormalizer
-
-    result = TimecodeNormalizer(config).normalize()
-    payload = result.to_dict()
-    if args.format == "json":
-        print(json.dumps(payload, indent=2, ensure_ascii=False))
-    else:
-        print(
-            "Timecodes normalized: "
-            f"{result.nodes_fixed} node(s) fixed, "
-            f"{result.events_fixed} event(s) fixed, "
-            f"{result.unresolvable} unresolvable."
-        )
-    return 0
 
 def cmd_memory_health(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.memory_graph_service import MemoryGraphService
@@ -855,10 +806,3 @@ def cmd_db_optimize(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print(f"Failed to optimize database: {e}")
         return 1
 
-def cmd_export_obsidian(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.obsidian_exporter import export_obsidian_vault
-    nodes_path = config.internal_memory_dir / 'nodes.jsonl'
-    edges_path = config.internal_memory_dir / 'edges.jsonl'
-    root_dir = Path(config.root_dir)
-    success = export_obsidian_vault(root_dir, nodes_path, edges_path)
-    return 0 if success else 1

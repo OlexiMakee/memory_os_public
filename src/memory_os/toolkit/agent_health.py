@@ -11,11 +11,17 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from memory_os.toolkit.agent_registry import load_agent_registry
-from memory_os.toolkit.console_parser import RATE_LIMIT_KEYWORDS
 
 _HEALTH_CACHE_FILE = "agent_context/agents/health_cache.json"
 
-_RATE_LIMIT_KEYWORDS = RATE_LIMIT_KEYWORDS
+_RATE_LIMIT_KEYWORDS = (
+    "rate limit",
+    "rate_limit",
+    "quota exceeded",
+    "usage limit",
+    "too many requests",
+    "429",
+)
 
 
 class AgentHealthProbe:
@@ -83,24 +89,11 @@ class AgentHealthProbe:
 
     def check(self, agent_id: str, cfg: Optional[Dict[str, Any]] = None, ttl: int = 60, force: bool = False) -> Dict[str, Any]:
         now = time.time()
-        pane_output = None
         cache = self._load_cache()
-        quota_entry: Dict[str, Any] = {}
-        if agent_id == "codex":
-            try:
-                from memory_os.toolkit.quota_harvester import refresh_quota_state
-                quota_entry = refresh_quota_state(self.root).get(agent_id, {})
-            except Exception:
-                quota_entry = {}
 
         if not force and agent_id in cache:
             entry = cache[agent_id]
-            usage_ts = float(quota_entry.get("usage_harvested_at", 0))
-            if (
-                isinstance(entry, dict)
-                and (now - entry.get("ts", 0)) < ttl
-                and usage_ts <= float(entry.get("ts", 0))
-            ):
+            if isinstance(entry, dict) and (now - entry.get("ts", 0)) < ttl:
                 return entry
 
         if cfg is None:
@@ -140,53 +133,6 @@ class AgentHealthProbe:
             if not binary or shutil.which(binary) is None:
                 result = {"status": "missing_binary", "detail": f"Binary '{binary}' not found in PATH", "ts": now}
             else:
-                # Pane reachability, runtime-agnostic (tmux or zellij). Quota status
-                # comes from harvested state, not pane scanning — the old -S -30
-                # capture false-positived on our own diagnostic output.
-                pane_output = None
-                try:
-                    from memory_os.toolkit.multiplexer_manager import MultiplexerManager
-                    from memory_os.core.config import MemoryOSConfig
-                    cfg_obj = MemoryOSConfig(str(self.root / "memory_os.config.json"))
-                    session_name = cfg_obj.tmux_session_name
-
-                    mgr = MultiplexerManager(self.root)
-                    target_pane = mgr.resolve_pane_target(agent_id)
-                    panes = mgr.list_panes(session_name)
-                    if panes and not target_pane.startswith("%") and not any(
-                        str(p.target) == str(target_pane) for p in panes
-                    ):
-                        result = {"status": "unreachable", "detail": f"Pane for agent '{agent_id}' is not active", "ts": now}
-                        result["prompt"] = self.verify_system_prompt(agent_id, cfg)
-                        cache[agent_id] = result
-                        self._save_cache(cache)
-                        return result
-                    
-                    try:
-                        pane_output = mgr.capture_pane(target_pane, lines=100, full_history=True)
-                    except Exception as _e:
-                        import sys as _sys
-                        print(f'Ignored exception: {_e}', file=_sys.stderr)
-
-                    from memory_os.toolkit.agent_limits import agent_limit_active
-                    if not quota_entry:
-                        from memory_os.toolkit.quota_harvester import refresh_quota_state
-                        quota_entry = refresh_quota_state(self.root).get(agent_id, {})
-                    if agent_limit_active(state=quota_entry):
-                        result = {"status": "quota_exhausted", "detail": f"Quota limit active for '{agent_id}' (harvested state)", "ts": now}
-                        result["prompt"] = self.verify_system_prompt(agent_id, cfg)
-                        if pane_output:
-                            from memory_os.toolkit.console_parser import get_parser
-                            parser = get_parser(agent_id)
-                            result["console_info"] = parser.parse(agent_id, pane_output)
-                            result["console_info"]["limit_event"] = parser.extract_limit_event(pane_output, strict=True)
-                        cache[agent_id] = result
-                        self._save_cache(cache)
-                        return result
-                except Exception as _e:
-                    import sys as _sys
-                    print(f'Ignored exception: {_e}', file=_sys.stderr)
-
                 probe_cmd = [binary, "--version"]
                 try:
                     proc = subprocess.run(probe_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2.5)
@@ -202,25 +148,10 @@ class AgentHealthProbe:
                 except Exception as exc:
                     result = {"status": "error", "detail": str(exc), "ts": now}
 
-                if pane_output:
-                    from memory_os.toolkit.console_parser import get_parser
-                    parser = get_parser(agent_id)
-                    result["console_info"] = parser.parse(agent_id, pane_output)
-                    result["console_info"]["limit_event"] = parser.extract_limit_event(pane_output, strict=True)
-
         else:
             result = {"status": "ok", "detail": f"Unknown kind '{kind}' assumed ok", "ts": now}
 
         result["prompt"] = self.verify_system_prompt(agent_id, cfg)
-        if "result" in locals() and pane_output:
-            try:
-                from memory_os.toolkit.console_parser import get_parser
-                parser = get_parser(agent_id)
-                result["console_info"] = parser.parse(agent_id, pane_output)
-                result["console_info"]["limit_event"] = parser.extract_limit_event(pane_output, strict=True)
-            except Exception as _e:
-                import sys as _sys
-                print(f'Ignored exception: {_e}', file=_sys.stderr)
         cache[agent_id] = result
         self._save_cache(cache)
         return result

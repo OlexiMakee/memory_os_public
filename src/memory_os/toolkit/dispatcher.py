@@ -77,12 +77,9 @@ class CliAgentAdapter:
         }
 
     def build_command(self, agent_id: str, prompt: str) -> List[str]:
-        from memory_os.toolkit.startup_profile import apply_profile_to_flags, read_startup_profile
-
         cfg = self.load_agent_config(agent_id)
         base = list(cfg.get("command") or [agent_id])
-        profile = read_startup_profile(self.root)
-        flags = apply_profile_to_flags(list(cfg.get("dispatch_flags") or []), profile)
+        flags = list(cfg.get("dispatch_flags") or [])
 
         if agent_id == "codex":
             cmd = base

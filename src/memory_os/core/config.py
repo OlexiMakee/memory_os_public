@@ -176,3 +176,49 @@ class MemoryOSConfig(IMemoryOSConfig):
         res = {agent: i for i, agent in enumerate(KNOWN_AGENTS)}
         res["telegram-chat"] = len(KNOWN_AGENTS)
         return res
+
+
+def user_timezone(config: Optional[Any] = None):
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    data = getattr(config, "data", {}) if config is not None else {}
+    tz_name = (
+        os.environ.get("MEMORY_OS_USER_TZ")
+        or data.get("user_timezone")
+        or data.get("timezone")
+        or ""
+    ).strip()
+    if tz_name:
+        if tz_name.upper() == "UTC":
+            return timezone.utc
+        try:
+            return ZoneInfo(tz_name)
+        except ZoneInfoNotFoundError:
+            pass
+    return datetime.now().astimezone().tzinfo or timezone.utc
+
+
+def now_local_iso(config: Optional[Any] = None) -> str:
+    from datetime import datetime
+
+    return datetime.now(user_timezone(config)).replace(microsecond=0).isoformat(timespec="seconds")
+
+
+def parse_timecode(value: Any, assume_tz=None):
+    from datetime import datetime, timezone
+
+    if assume_tz is None:
+        assume_tz = timezone.utc
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or text.lower() == "fresh":
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=assume_tz)
+    return parsed
