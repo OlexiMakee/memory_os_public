@@ -31,7 +31,7 @@ Every time you read `agent_context/HANDSHAKE.md`, you MUST verify that `[x]` ite
 
 Do NOT trust the checkbox alone. The handshake can go stale or contain optimistic entries from previous sessions.
 
-## Token-Budget And Step Tiers
-- Step scale: 1–12 (`nano` → `giant`).
-- Accept triggers like `product 7`, `memory tiny`, `giant steps`.
-- Adjust response density, edit scope, and autonomy to the declared tier.
+## Language Boundary ([CR-LANG], MANDATORY)
+- **Under the hood:** 100% telegraphic, token-optimized English — code, identifiers, comments, docstrings, logs, CLI output, specs, docs, memory nodes, handoffs, and commit messages.
+- **Chat boundary only:** Respond in the user's language when the user writes in another language; never leak non-English prose into repository artifacts or memory stores.
+- **Only exception:** Explicit input-side matchers or test fixtures emulating localized external content.

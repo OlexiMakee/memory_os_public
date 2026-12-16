@@ -1,6 +1,6 @@
 [project]
 name = "memory-os"
-version = "0.2.2"
+version = "0.2.3"
 description = "Git-native Memory & Deterministic Verification Control Plane for AI Coding Agents (Claude Code, Cursor, Codex)."
 readme = "README.md"
 license = { text = "MIT" }

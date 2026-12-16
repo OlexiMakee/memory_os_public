@@ -54,18 +54,17 @@ def validate_safe_node_id(value: str, label: str = "node id") -> str:
     return value
 
 
+_RE_NON_ASCII_NODE_SLUG = re.compile(r"[^a-z0-9._:-]+")
+
+
 def node_id_slug(value: str, max_length: int = 96) -> str:
+    """Build a deterministic, strictly ASCII slug safe for validate_safe_node_id()."""
     raw = str(value).strip().lower()
-    out = []
-    for char in raw:
-        if char.isalnum() or char in {".", "_", "-", ":"}:
-            out.append(char)
-        else:
-            out.append("-")
-    slug = "".join(out).strip(".-_:") or "unknown"
+    slug = _RE_NON_ASCII_NODE_SLUG.sub("-", raw).strip(".-_:") or "unknown"
     digest = hashlib.sha1(raw.encode("utf-8", errors="ignore")).hexdigest()[:8]
     budget = max(1, max_length - len(digest) - 1)
-    return f"{slug[:budget].strip('.-_:') or 'unknown'}-{digest}"
+    prefix = slug[:budget].strip(".-_:") or "unknown"
+    return f"{prefix}-{digest}"
 
 
 def confine_to_root(path_str: str, root: Path) -> Path:

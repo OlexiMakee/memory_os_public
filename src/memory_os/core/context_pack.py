@@ -266,6 +266,7 @@ class ContextPackBuilder:
         warnings.sort(key=lambda x: x.get("id", ""))
 
         return {
+            "language_policy": getattr(self.config, "language_policy", "en-telegraphic"),
             "task_summary": task_summary,
             "relevant_files": relevant_files,
             "relevant_memory_nodes": relevant_memory_nodes,
@@ -329,7 +330,12 @@ class ContextPackBuilder:
 
         # Heading 4: constraints
         lines.append("## constraints")
-        constraints = pack.get("constraints") or []
+        lang_policy = pack.get("language_policy")
+        constraints = list(pack.get("constraints") or [])
+        if lang_policy and lang_policy not in {"off", "any"}:
+            policy_line = f"[CR-LANG] language_policy={lang_policy}: telegraphic English under the hood; user language in chat only."
+            if policy_line not in constraints:
+                constraints.insert(0, policy_line)
         if not constraints:
             lines.append("No constraints specified.")
         else:

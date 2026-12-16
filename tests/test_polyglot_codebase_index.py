@@ -214,3 +214,38 @@ def test_polyglot_skips_oversized_binary_private_and_external_symlinks(tmp_path:
     assert not any("binary.py" in ev for ev in all_evidence)
     assert not any("credentials.json" in ev for ev in all_evidence)
     assert not any("escape.py" in ev or "outside.py" in ev for ev in all_evidence)
+
+
+def test_polyglot_markdown_cyrillic_headings_pass_validate(tmp_path: Path, capsys) -> None:
+    from memory_os.cli_groups.system_cmds import cmd_validate
+    from memory_os.core.safe_id import validate_safe_node_id
+
+    config = _make_config(tmp_path)
+    (tmp_path / "agent_context").mkdir(exist_ok=True)
+    (tmp_path / "agent_context" / "task_capsules.jsonl").write_text("", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    # external-input matcher: test fixture emulating non-ASCII Markdown headings
+    (tmp_path / "docs" / "architecture_plan.md").write_text(
+        "# 1. Ключові принципи\n\n"
+        "## Архітектура системи\n\n"
+        "## Архітектура безпеки\n\n"
+        "### Огляд API\n",
+        encoding="utf-8",
+    )
+
+    args = build_parser().parse_args(["--root", str(tmp_path), "codebase", "index", "--format", "json"])
+    assert cmd_codebase(args, config) == 0
+    capsys.readouterr()
+
+    storage = FileSystemMemoryStorage()
+    nodes = storage.load_jsonl(config.memory_dir / "nodes.jsonl")
+    section_nodes = [n for n in nodes if n.get("type") == "section"]
+    assert len(section_nodes) == 4
+    section_ids = [n["id"] for n in section_nodes]
+    assert len(set(section_ids)) == 4
+    for node in nodes:
+        validate_safe_node_id(node["id"])
+        assert node["id"].isascii()
+
+    val_args = build_parser().parse_args(["--root", str(tmp_path), "validate"])
+    assert cmd_validate(val_args, config) == 0

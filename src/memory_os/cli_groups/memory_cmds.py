@@ -326,9 +326,25 @@ def cmd_memory_write(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     if not summary:
         print("Error: --summary is empty", file=sys.stderr)
         return 1
+    policy = getattr(config, "language_policy", "en-telegraphic")
+    allow_non_ascii = bool(getattr(args, "allow_non_ascii", False))
+    has_non_ascii_letters = any(ch.isalpha() and not ch.isascii() for ch in summary)
+    if has_non_ascii_letters and not allow_non_ascii and policy not in {"off", "any"}:
+        if policy == "en-strict":
+            print(
+                "Error [CR-LANG]: non-English text rejected under language_policy='en-strict'. "
+                "Use telegraphic English or pass --allow-non-ascii.",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            "Warning [CR-LANG]: non-English text in --summary (language_policy='en-telegraphic'). "
+            "Prefer telegraphic English under the hood.",
+            file=sys.stderr,
+        )
     node_id = args.node_id
     if not node_id:
-        slug = _re.sub(r"[^a-z0-9]+", "-", summary.lower()).strip("-")[:48]
+        slug = _re.sub(r"[^a-z0-9]+", "-", summary.lower()).strip("-")[:48] or "node"
         digest = _hashlib.sha1(summary.encode("utf-8")).hexdigest()[:6]
         node_id = f"{args.node_type}:{slug}-{digest}"
     validator = args.validator or os.environ.get("MEMORY_OS_AGENT_ID", "cli")

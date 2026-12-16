@@ -924,6 +924,7 @@ def build_parser() -> argparse.ArgumentParser:
     memory_write_parser.add_argument("--confidence", type=float, default=0.8, help="Candidate confidence 0..1 (default 0.8).")
     memory_write_parser.add_argument("--validator", default=None, help="Recorded validator id (defaults to MEMORY_OS_AGENT_ID).")
     memory_write_parser.add_argument("--supersedes", action="append", default=[], help="Repeatable. Node ID(s) marked superseded by this node.")
+    memory_write_parser.add_argument("--allow-non-ascii", action="store_true", help="Allow non-ASCII alphabetic text even under en-strict language_policy.")
     memory_write_parser.set_defaults(func=cmd_memory_write)
 
     memory_log_parser = memory_history_subparsers.add_parser("log", help="Chronological event history, optionally scoped to one node.")

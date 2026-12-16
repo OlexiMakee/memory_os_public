@@ -55,6 +55,10 @@ class MemoryOSConfig(IMemoryOSConfig):
         return self.data.get("profile", "developer")
 
     @property
+    def language_policy(self) -> str:
+        return str(self.data.get("language_policy", "en-telegraphic") or "en-telegraphic").strip().lower()
+
+    @property
     def memory_dir(self) -> Path:
         val = self.data.get("memory_dir", "memory")
         base = confine_to_root(val, self.root_dir)

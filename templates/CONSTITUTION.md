@@ -33,3 +33,8 @@ Status: mandatory.
 7. No secret capture.
    Specs, memory nodes, telemetry, and handoffs must not store raw secrets,
    tokens, credential values, or secret-bearing logs.
+
+8. Telegraphic English under the hood ([CR-LANG]).
+   Code, comments, docstrings, logs, CLI output, specs, docs, memory nodes,
+   handoffs, and commit messages MUST use telegraphic, token-optimized English.
+   Use other languages only in direct chat replies matching the user's language.
