@@ -311,6 +311,7 @@ def infer_bm25(
                 type=etype,
                 confidence=min(round(score / 12.0, 2), 0.95),
                 reason=f"bm25:{score:.1f}",
+                origin="INFERRED",
             )
             best[canonical] = (score, edge)
 
@@ -347,6 +348,7 @@ def infer_structural(
                     type="contains",
                     confidence=1.0,
                     reason="structural:id-hierarchy",
+                    origin="INFERRED",
                 ))
                 existing_pairs.add((src, tgt))
 
@@ -395,6 +397,7 @@ def infer_tags(
                 type="co_tagged",
                 confidence=min(0.4 + 0.15 * len(shared), 0.9),
                 reason=f"shared-tags:{','.join(sorted(shared))}",
+                origin="INFERRED",
             ))
 
     return edges
@@ -467,6 +470,7 @@ def infer_temporal(
                 type="co_created",
                 confidence=min(round(score / 8.0, 2), 0.7),
                 reason=f"temporal:{abs(ts_b - ts_a) / 3600:.1f}h apart",
+                origin="INFERRED",
             ))
 
     return edges
@@ -577,6 +581,7 @@ def refine_edge_types_lm(
                     confidence=edge.confidence,
                     evidence=edge.evidence,
                     reason=f"{edge.reason}|stage2:{new_type}",
+                    origin=edge.origin or "INFERRED",
                 )
         except Exception as _e:
             import sys as _sys
@@ -663,6 +668,7 @@ def infer_llm(
                     type=etype,
                     confidence=0.8,
                     reason=reason,
+                    origin="INFERRED",
                 ))
 
         except (json.JSONDecodeError, KeyError) as exc:
@@ -725,6 +731,7 @@ def infer_text(
                     type="depends_on",
                     confidence=round(score, 2),
                     reason="text-match",
+                    origin="INFERRED",
                 ))
     seen: Dict[Tuple[str, str], MemoryEdge] = {}
     for e in candidates:
@@ -772,6 +779,8 @@ class LinkInferrer:
         written = 0
         for e in edges:
             if (e.source, e.target) not in existing_pairs:
+                if not e.origin:
+                    e.origin = "INFERRED"
                 self.repository.upsert_edge_with_protocol(e, protocol_level=_edge_protocol_level(e.type))
                 existing_pairs.add((e.source, e.target))
                 written += 1

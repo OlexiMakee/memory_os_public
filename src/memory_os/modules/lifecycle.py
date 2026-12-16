@@ -10,7 +10,7 @@ from memory_os.core.node_stats import NodeStatsStore
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.core.config import now_local_iso
 
-PROMOTABLE_NODE_TYPES = frozenset({"rule", "fact", "variable", "connector", "config", "policy", "module_cluster"})
+PROMOTABLE_NODE_TYPES = frozenset({"rule", "fact", "variable", "connector", "config", "policy", "module_cluster", "failed_attempt"})
 
 class LifecycleManager:
     """Manages the lifecycle operations of Memory OS files (propose, transition, manifest, prune)."""

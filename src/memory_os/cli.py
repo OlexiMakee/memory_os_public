@@ -23,6 +23,7 @@ from memory_os.cli_groups.system_cmds import cmd_init, cmd_integrate, cmd_audit,
 from memory_os.cli_groups.llm_cmds import (cmd_idea, cmd_eval, cmd_route, cmd_budget, cmd_adapters_audit, cmd_mcp, cmd_run, cmd_provider, cmd_prompt, cmd_compile_prompt)
 from memory_os.cli_groups.spec_cmds import (cmd_workflows, cmd_spec, cmd_contract, cmd_context, cmd_evidence, cmd_security_scan, cmd_review_pack, cmd_codebase, cmd_triage, cmd_review, cmd_approve)
 from memory_os.cli_groups.misc_cmds import (cmd_giant_scan, cmd_pipeline, cmd_export_skills, cmd_skills)
+from memory_os.cli_groups.graph_cmds import (cmd_graph, cmd_warn)
 
 
 # Load .env from the current working directory (the user's project root)
@@ -782,13 +783,40 @@ def build_parser() -> argparse.ArgumentParser:
     codebase_subparsers = codebase_parser.add_subparsers(dest="codebase_action", required=True)
     codebase_index_parser = codebase_subparsers.add_parser(
         "index",
-        help="Index src/**/*.py through deterministic domain adapters.",
+        help="Index project files (Python, JS/TS, SQL, Markdown, TOML/JSON) through deterministic adapters.",
     )
-    codebase_index_parser.add_argument("--source", default="src", help="Source directory relative to project root.")
+    codebase_index_parser.add_argument("--source", default=".", help="Source directory relative to project root (default: project root).")
     codebase_index_parser.add_argument("--protocol-level", type=int, default=4)
     codebase_index_parser.add_argument("--dry-run", action="store_true")
     codebase_index_parser.add_argument("--format", choices={"json", "text"}, default="text")
     codebase_index_parser.set_defaults(func=cmd_codebase)
+
+    graph_parser = subparsers.add_parser("graph", help="Query the memory graph (explain, path, report).")
+    graph_subparsers = graph_parser.add_subparsers(dest="graph_action", required=True)
+
+    graph_explain_parser = graph_subparsers.add_parser("explain", help="Explain a node, its neighbors, degree, and warnings.")
+    graph_explain_parser.add_argument("query", help="Exact node ID or case-insensitive symbol/substring.")
+    graph_explain_parser.add_argument("--json", action="store_true", help="Output raw JSON.")
+    graph_explain_parser.set_defaults(func=cmd_graph)
+
+    graph_path_parser = graph_subparsers.add_parser("path", help="Find shortest BFS path between two nodes.")
+    graph_path_parser.add_argument("source", help="Source node ID or query.")
+    graph_path_parser.add_argument("target", help="Target node ID or query.")
+    graph_path_parser.add_argument("--max-depth", dest="max_depth", type=int, default=8, help="Maximum BFS hops (default 8).")
+    graph_path_parser.add_argument("--directed", action="store_true", help="Follow directed edge orientation only.")
+    graph_path_parser.add_argument("--json", action="store_true", help="Output raw JSON.")
+    graph_path_parser.set_defaults(func=cmd_graph)
+
+    graph_report_parser = graph_subparsers.add_parser("report", help="Summarize graph size, edge origins, god nodes, and clusters.")
+    graph_report_parser.add_argument("--top-n", dest="top_n", type=int, default=10, help="Number of god nodes to include (default 10).")
+    graph_report_parser.add_argument("--json", action="store_true", help="Output raw JSON.")
+    graph_report_parser.set_defaults(func=cmd_graph)
+
+    warn_parser = subparsers.add_parser("warn", help="Check active failed_attempt warnings for target files or query.")
+    warn_parser.add_argument("--files", nargs="*", default=[], help="Target file paths (space- or comma-separated).")
+    warn_parser.add_argument("--query", default="", help="Optional keyword query.")
+    warn_parser.add_argument("--json", action="store_true", help="Output raw JSON.")
+    warn_parser.set_defaults(func=cmd_warn)
 
     giant_scan_parser = subparsers.add_parser("giant-scan", help=argparse.SUPPRESS)
     giant_scan_parser.add_argument("--provider", default="gemini")
@@ -887,11 +915,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     memory_history_subparsers = memory_history_parser.add_subparsers(dest="memory_action", required=True)
 
-    memory_write_parser = memory_history_subparsers.add_parser("write", help="Record a memory node (agent decision/fact) as a draft candidate through the lifecycle gate.")
-    memory_write_parser.add_argument("--type", dest="node_type", default="fact", choices=["fact", "rule", "config", "policy"], help="Node type (default fact).")
+    memory_write_parser = memory_history_subparsers.add_parser("write", help="Record a memory node (agent decision/fact/failed_attempt) as a draft candidate through the lifecycle gate.")
+    memory_write_parser.add_argument("--type", dest="node_type", default="fact", choices=["fact", "rule", "config", "policy", "failed_attempt"], help="Node type (default fact).")
     memory_write_parser.add_argument("--summary", required=True, help="The fact/decision text.")
     memory_write_parser.add_argument("--id", dest="node_id", default=None, help="Node id; auto-generated from summary when omitted.")
-    memory_write_parser.add_argument("--evidence", default="", help="Comma-separated evidence files/URLs.")
+    memory_write_parser.add_argument("--evidence", nargs="*", default=[], help="Evidence files/URLs (space- or comma-separated).")
     memory_write_parser.add_argument("--tags", default=None, help="Comma-separated tags.")
     memory_write_parser.add_argument("--confidence", type=float, default=0.8, help="Candidate confidence 0..1 (default 0.8).")
     memory_write_parser.add_argument("--validator", default=None, help="Recorded validator id (defaults to MEMORY_OS_AGENT_ID).")

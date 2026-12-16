@@ -473,6 +473,72 @@ class MemorySearcher:
 
         return final_results
 
+    def find_failed_attempts(
+        self,
+        files: Optional[List[str]] = None,
+        query: str = "",
+    ) -> List[Dict[str, Any]]:
+        """Return active (non-superseded/non-archived) failed_attempt warnings."""
+        import re
+
+        def _norm_path(raw: str) -> str:
+            return str(raw).strip().replace("\\", "/").lstrip("./").lower()
+
+        target_files = [_norm_path(f) for f in (files or []) if str(f).strip()]
+        q_low = query.strip().lower()
+        q_tokens = {w for w in re.split(r"\W+", q_low) if len(w) >= 3} if q_low else set()
+
+        warnings: List[Dict[str, Any]] = []
+        for node in self._load_nodes():
+            if str(node.get("type", "")).lower() != "failed_attempt":
+                continue
+            if str(node.get("status", "")).lower() in {"superseded", "archived", "stale"}:
+                continue
+
+            evidence = [str(ev) for ev in (node.get("evidence") or []) if str(ev).strip()]
+            matched_by: List[str] = []
+
+            if target_files:
+                for ev in evidence:
+                    ev_norm = _norm_path(ev)
+                    for tf in target_files:
+                        if (
+                            ev_norm == tf
+                            or ev_norm.endswith("/" + tf)
+                            or tf.endswith("/" + ev_norm)
+                        ):
+                            matched_by.append(f"file:{ev}")
+                            break
+
+            if q_low:
+                text = " ".join([
+                    str(node.get("id", "")),
+                    str(node.get("summary", "")),
+                    " ".join(str(t) for t in (node.get("tags") or [])),
+                    " ".join(evidence),
+                ]).lower()
+                node_tokens = {w for w in re.split(r"\W+", text) if len(w) >= 3}
+                if q_low in text or (q_tokens and bool(q_tokens & node_tokens)):
+                    matched_by.append("query")
+
+            if not target_files and not q_low:
+                matched_by.append("all")
+
+            if matched_by:
+                warnings.append({
+                    "id": str(node.get("id", "")),
+                    "type": "failed_attempt",
+                    "summary": str(node.get("summary", "")),
+                    "evidence": evidence,
+                    "tags": [str(t) for t in (node.get("tags") or [])],
+                    "status": str(node.get("status", "draft")),
+                    "confidence": float(node.get("confidence", 1.0) or 1.0),
+                    "matched_by": list(dict.fromkeys(matched_by)),
+                })
+
+        warnings.sort(key=lambda item: item["id"])
+        return warnings
+
     def incremental_sync(self, patch: Any) -> None:
         """Incrementally update FTS index and invalidate embedding cache for touched node/edge IDs."""
         from memory_os.core.core import MemoryOS

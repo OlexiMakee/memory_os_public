@@ -353,11 +353,22 @@ def cmd_memory_write(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             print(f"Error: --supersedes target(s) not found: {', '.join(missing)}", file=sys.stderr)
             return 1
 
+    raw_evidence = args.evidence
+    if isinstance(raw_evidence, list):
+        evidence_items = [
+            item.strip()
+            for chunk in raw_evidence
+            for item in str(chunk).split(",")
+            if item.strip()
+        ]
+    else:
+        evidence_items = [item.strip() for item in str(raw_evidence or "").split(",") if item.strip()]
+
     rc = lifecycle.propose_candidate(
         node_id=node_id,
         node_type=args.node_type,
         summary=summary,
-        evidence=args.evidence,
+        evidence=evidence_items,
         confidence=args.confidence,
         validator=validator,
         tags=args.tags,

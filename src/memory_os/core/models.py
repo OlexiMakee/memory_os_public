@@ -15,6 +15,9 @@ class NodeType(str, Enum):
     CLASS = "class"
     FUNCTION = "function"
     MODULE = "module"
+    TABLE = "table"
+    SECTION = "section"
+    FAILED_ATTEMPT = "failed_attempt"
 
 class EdgeType(str, Enum):
     DEPENDS_ON = "depends_on"
@@ -97,6 +100,7 @@ class MemoryEdge:
     confidence: float = 1.0
     evidence: List[str] = field(default_factory=list)
     reason: str = ""
+    origin: str = ""
     valid_from: str = ""
     valid_until: str = ""
 
@@ -110,6 +114,7 @@ class MemoryEdge:
             confidence=data.get("confidence", 1.0),
             evidence=data.get("evidence", []),
             reason=data.get("reason", ""),
+            origin=data.get("origin", ""),
             valid_from=data.get("valid_from", ""),
             valid_until=data.get("valid_until", ""),
         )

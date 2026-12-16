@@ -324,6 +324,7 @@ class MemoryRepository:
                     "confidence": patch.confidence,
                     "evidence": patch.evidence,
                     "reason": patch.reason,
+                    "origin": patch.payload.get("origin", ""),
                 }
             edges = self.storage.load_jsonl(self._get_edges_path())
             key = (raw.get("source"), raw.get("target"), raw.get("type"))

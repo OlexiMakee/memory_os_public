@@ -259,7 +259,7 @@ def cmd_codebase(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     try:
         source_root = confine_to_root(args.source, config.root_dir)
         repository = MemoryRepository(FileSystemMemoryStorage(), config)
-        report = DomainAdapterIngestor(repository).ingest_python_tree(
+        report = DomainAdapterIngestor(repository).ingest_project_tree(
             source_root=source_root,
             project_root=config.root_dir,
             protocol_level=args.protocol_level,

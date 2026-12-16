@@ -240,15 +240,36 @@ class ContextPackBuilder:
                 kept.append(f)
             relevant_files = kept
 
-        # 5. Enforce Stable Ordering
+        # 5. Anti-repeat warnings from active failed_attempt nodes
+        candidate_files = [f["file"] for f in relevant_files]
+        for p in paths:
+            if p and p != "." and p not in candidate_files:
+                candidate_files.append(p)
+        warnings: List[Dict[str, Any]] = []
+        try:
+            for item in searcher.find_failed_attempts(
+                files=candidate_files,
+                query=keyword_source,
+            ):
+                warn_copy = dict(item)
+                warn_copy["summary"] = ContextRegistry.redact(str(warn_copy.get("summary", "")))
+                warn_copy["tags"] = [ContextRegistry.redact(str(t)) for t in warn_copy.get("tags", [])]
+                warn_copy["evidence"] = [ContextRegistry.redact(str(ev)) for ev in warn_copy.get("evidence", [])]
+                warnings.append(warn_copy)
+        except (OSError, ValueError, RuntimeError):
+            warnings = []
+
+        # 6. Enforce Stable Ordering
         relevant_files.sort(key=lambda x: x["file"])
         excluded_noise.sort(key=lambda x: x["file"])
         relevant_memory_nodes.sort(key=lambda x: x.get("id", ""))
+        warnings.sort(key=lambda x: x.get("id", ""))
 
         return {
             "task_summary": task_summary,
             "relevant_files": relevant_files,
             "relevant_memory_nodes": relevant_memory_nodes,
+            "warnings": warnings,
             "constraints": constraints,
             "excluded_noise": excluded_noise,
             "verification_plan": verification_plan,
@@ -340,6 +361,15 @@ class ContextPackBuilder:
             for v in vp:
                 lines.append(f"- {v}")
         lines.append("")
+
+        warnings = pack.get("warnings") or []
+        if warnings:
+            lines.append("## warnings")
+            for w in warnings:
+                ev = ", ".join(w.get("evidence") or [])
+                ev_note = f" ({ev})" if ev else ""
+                lines.append(f"- **[{w.get('id', '')}]** {w.get('summary', '')}{ev_note}")
+            lines.append("")
 
         return "\n".join(lines)
 

@@ -7,6 +7,12 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from memory_os.core.patch import RelationPatch
+from memory_os.core.polyglot_adapters import (
+    MAX_INDEXABLE_FILE_BYTES,
+    POLYGLOT_SUFFIXES,
+    collect_project_files,
+    parse_polyglot_patches,
+)
 from memory_os.core.safe_id import node_id_slug
 
 
@@ -94,7 +100,7 @@ class AstDomainAdapter(IDomainAdapter):
                 routes = re.findall(r"@\w+_bp\.route\(['\"]([^'\"]+)['\"](?:,\s*methods=([^\)]*))?\)", content)
                 if routes:
                     meta["routes"] = [f"{path} {methods or '[GET]'}" for path, methods in routes[:30]]
-            except SyntaxError:
+            except (SyntaxError, ValueError):
                 pass
 
         elif resource_uri.endswith(".js"):
@@ -371,7 +377,7 @@ class AstDomainAdapter(IDomainAdapter):
                     dep_id = self._module_node_id(dep)
                     patches.append(self._create_node_patch(dep_id, "module", f"Module {dep}", resource_uri, protocol_level))
                     patches.append(self._create_edge_patch(file_node_id, dep_id, "depends_on", resource_uri, protocol_level))
-        except SyntaxError:
+        except (SyntaxError, ValueError):
             pass
 
         return patches
@@ -409,9 +415,10 @@ class AstDomainAdapter(IDomainAdapter):
             domain=self.get_domain_name(),
             confidence=0.9,
             evidence=[uri],
-            reason="AST parsed",
+            reason="AST parsed (EXTRACTED)",
             created_by_protocol=protocol,
             required_verification_protocol=protocol,
+            payload={"origin": "EXTRACTED"},
         )
 
 
@@ -452,6 +459,8 @@ class CodebaseDomainAdapter(IDomainAdapter):
         return "codebase"
 
     def supports(self, resource_uri: str, content: Any = None) -> bool:
+        if Path(resource_uri).suffix.lower() in POLYGLOT_SUFFIXES:
+            return True
         return self.ast_adapter.supports(resource_uri, content) or self.grep_adapter.supports(resource_uri, content)
 
     def extract_metadata(self, resource_uri: str, content: Any) -> Dict[str, Any]:
@@ -527,6 +536,11 @@ class CodebaseDomainAdapter(IDomainAdapter):
         return self.ast_adapter.cluster_contains_edges(clusters, nodes, emitted_cluster_ids, existing_edge_pairs)
 
     def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> List[RelationPatch]:
+        suffix = Path(resource_uri).suffix.lower()
+        if suffix == ".py":
+            return self.ast_adapter.parse_to_patches(resource_uri, content, protocol_level=protocol_level)
+        if suffix in POLYGLOT_SUFFIXES and isinstance(content, str):
+            return parse_polyglot_patches(resource_uri, content, protocol_level=protocol_level)
         if self.ast_adapter.supports(resource_uri, content):
             return self.ast_adapter.parse_to_patches(resource_uri, content, protocol_level=protocol_level)
         return self.grep_adapter.parse_to_patches(resource_uri, content, protocol_level=protocol_level)
@@ -632,6 +646,22 @@ class DomainAdapterIngestor:
         protocol_level: int = 4,
         dry_run: bool = False,
     ) -> Dict[str, Any]:
+        return self.ingest_project_tree(
+            source_root=source_root,
+            project_root=project_root,
+            protocol_level=protocol_level,
+            dry_run=dry_run,
+            suffixes={".py"},
+        )
+
+    def ingest_project_tree(
+        self,
+        source_root: Path,
+        project_root: Path,
+        protocol_level: int = 4,
+        dry_run: bool = False,
+        suffixes: Optional[Iterable[str]] = None,
+    ) -> Dict[str, Any]:
         project_root = project_root.resolve()
         source_root = source_root.resolve()
         try:
@@ -644,18 +674,26 @@ class DomainAdapterIngestor:
         from memory_os.core.patch import RelationPatchStore
         from memory_os.core.config import now_local_iso
 
-        files = sorted(path for path in source_root.rglob("*.py") if path.is_file())
+        files = collect_project_files(source_root, project_root, suffixes=suffixes)
         patches: List[RelationPatch] = []
         operations_planned = 0
+        indexed_count = 0
         for path in files:
             resolved = path.resolve()
             try:
                 resource_uri = resolved.relative_to(project_root).as_posix()
             except ValueError as exc:
                 raise ValueError(f"source file resolves outside project root: {path}") from exc
+            try:
+                raw_bytes = resolved.read_bytes()
+            except OSError:
+                continue
+            if len(raw_bytes) > MAX_INDEXABLE_FILE_BYTES or b"\x00" in raw_bytes:
+                continue
+            indexed_count += 1
             resource_patches = self.registry.parse_to_patches(
                 resource_uri,
-                resolved.read_text(encoding="utf-8"),
+                raw_bytes.decode("utf-8", errors="ignore"),
                 protocol_level=protocol_level,
             )
             patches.extend(resource_patches)
@@ -701,7 +739,10 @@ class DomainAdapterIngestor:
                             "confidence": patch.confidence,
                             "evidence": patch.evidence,
                             "reason": patch.reason,
+                            "origin": patch.payload.get("origin") or "EXTRACTED",
                         }
+                    else:
+                        raw.setdefault("origin", "EXTRACTED")
                     key = (raw["source"], raw["target"], raw["type"])
                     edges[key] = {**edges.get(key, {}), **raw}
 
@@ -742,7 +783,7 @@ class DomainAdapterIngestor:
 
         return {
             "source_root": source_root.relative_to(project_root).as_posix(),
-            "files_indexed": len(files),
+            "files_indexed": indexed_count,
             "operations_planned": operations_planned,
             "operations_applied": operations_applied,
             "storage_patches_applied": storage_patches_applied,

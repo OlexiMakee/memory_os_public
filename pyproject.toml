@@ -1,6 +1,6 @@
 [project]
 name = "memory-os"
-version = "0.2.0"
+version = "0.2.1"
 description = "Git-native Memory & Deterministic Verification Control Plane for AI Coding Agents (Claude Code, Cursor, Codex)."
 readme = "README.md"
 license = { text = "MIT" }
@@ -51,6 +51,14 @@ providers-ollama = ["ollama>=0.1.0"]
 providers-openai = ["openai>=1.0.0"]
 resource-psutil = ["psutil>=5.9.0"]
 validation-pydantic = ["pydantic>=2.0.0"]
+polyglot = [
+    "tree-sitter>=0.25,<0.26",
+    "tree-sitter-python>=0.23",
+    "tree-sitter-javascript>=0.23",
+    "tree-sitter-typescript>=0.23",
+    "tree-sitter-go>=0.23",
+    "tree-sitter-rust>=0.23",
+]
 
 [build-system]
 requires = ["setuptools>=61.0"]
