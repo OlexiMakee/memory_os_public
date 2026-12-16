@@ -26,7 +26,7 @@ Step scale: 1 nano, 2 micro, 3 tiny, 4 little, 5 pretty little, 6 light mid,
 
 DEFAULT_AGENTS_BLOCK = """\n## Memory OS Integration
 
-- **[CR-LANG] (Mandatory):** Keep all under-the-hood artifacts in 100% telegraphic, token-optimized English (code, comments, logs, CLI output, specs, docs, memory nodes, handoffs, commits). Use other languages only in direct chat replies matching the user's language.
+- **[CR-LANG] (Mandatory):** Keep all code, comments, logs, CLI output, specs, technical docs, handoffs, and commits in 100% telegraphic, token-optimized English. Localized text is allowed in chat replies matching the user's language and in memory entries when needed.
 - Run `memory_os search "<topic>"` before making architectural or code changes.
 - Record durable decisions via `memory_os memory write --type fact --summary "<fact>"` and run `memory_os sync`.
 - For non-trivial feature work, run `memory_os spec init "<title>"` and keep spec/plan/tasks traceable.

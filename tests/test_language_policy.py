@@ -46,25 +46,32 @@ def test_context_pack_surfaces_language_policy(tmp_path: Path) -> None:
     assert "[CR-LANG] language_policy=en-telegraphic" in md
 
 
-def test_memory_write_warns_under_en_telegraphic_and_stays_silent_for_english(tmp_path: Path, capsys) -> None:
+def test_memory_write_allows_localized_entries_by_default_and_warns_in_en_warn(tmp_path: Path, capsys) -> None:
     config = _init_project(tmp_path)
 
-    en_args = build_parser().parse_args([
-        "--root", str(tmp_path), "memory", "write",
-        "--type", "fact", "--summary", "Use SQLite FTS5 -> fast offline search — zero deps",
-    ])
-    assert cmd_memory_write(en_args, config) == 0
-    captured_en = capsys.readouterr()
-    assert "Warning [CR-LANG]" not in captured_en.err
-
-    # external-input matcher: test fixture emulating non-English summary
+    # external-input matcher: test fixture emulating localized memory entry
     uk_args = build_parser().parse_args([
         "--root", str(tmp_path), "memory", "write",
-        "--type", "fact", "--summary", "Використовуємо SQLite FTS5 для пошуку",
+        "--type", "fact", "--summary", "Локалізована нотатка клієнта",
     ])
     assert cmd_memory_write(uk_args, config) == 0
-    captured_uk = capsys.readouterr()
-    assert "Warning [CR-LANG]" in captured_uk.err
+    captured_default = capsys.readouterr()
+    assert "Warning [CR-LANG]" not in captured_default.err
+    assert "Error [CR-LANG]" not in captured_default.err
+
+    cfg_path = tmp_path / "memory_os.config.json"
+    cfg_data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    cfg_data["language_policy"] = "en-warn"
+    cfg_path.write_text(json.dumps(cfg_data), encoding="utf-8")
+    warn_config = MemoryOSConfig(str(cfg_path))
+
+    uk_warn_args = build_parser().parse_args([
+        "--root", str(tmp_path), "memory", "write",
+        "--type", "fact", "--summary", "Друга локалізована нотатка клієнта",
+    ])
+    assert cmd_memory_write(uk_warn_args, warn_config) == 0
+    captured_warn = capsys.readouterr()
+    assert "Warning [CR-LANG]" in captured_warn.err
 
 
 def test_memory_write_blocks_under_en_strict_unless_override(tmp_path: Path, capsys) -> None:

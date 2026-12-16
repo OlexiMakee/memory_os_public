@@ -32,6 +32,5 @@ Every time you read `agent_context/HANDSHAKE.md`, you MUST verify that `[x]` ite
 Do NOT trust the checkbox alone. The handshake can go stale or contain optimistic entries from previous sessions.
 
 ## Language Boundary ([CR-LANG], MANDATORY)
-- **Under the hood:** 100% telegraphic, token-optimized English — code, identifiers, comments, docstrings, logs, CLI output, specs, docs, memory nodes, handoffs, and commit messages.
-- **Chat boundary only:** Respond in the user's language when the user writes in another language; never leak non-English prose into repository artifacts or memory stores.
-- **Only exception:** Explicit input-side matchers or test fixtures emulating localized external content.
+- **Code & technical artifacts:** 100% telegraphic, token-optimized English — code, identifiers, comments, docstrings, logs, CLI output, specs, technical docs, handoffs, and commit messages.
+- **Allowed non-English:** Direct chat replies matching the user's language, explicit external-input matchers/fixtures, and localized quotes or domain entries stored in memory when needed.

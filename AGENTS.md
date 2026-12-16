@@ -31,7 +31,7 @@ Every code change and review MUST verify and cite the following stable rule IDs:
 - **[CR-GRAPH]**: Graph writes must occur only through `RelationPatchStore`-backed API. Retain audit events.
 - **[CR-CONTRACT]**: Preserve CLI flags/exit codes, comm wire states, and config schemas unless explicit migration. Prefer deterministic scripts over LLM calls when output is predictable.
 - **[CR-RUNTIME]**: No raw zellij/tmux/provider/pane assumptions outside runtime/registry boundaries.
-- **[CR-LANG]**: 100% telegraphic, token-optimized English everywhere under the hood (code, comments, docstrings, logs, CLI output, specs, docs, memory nodes, handoffs, commit messages). Other languages are allowed ONLY in direct chat replies when the user writes in another language (and in explicit external-input matchers/fixtures).
+- **[CR-LANG]**: 100% telegraphic, token-optimized English for all code, comments, docstrings, logs, CLI output, specs, technical docs, handoffs, and commit messages. Other languages are allowed in direct chat replies matching the user's language, in explicit external-input matchers/fixtures, and when storing localized quotes/domain entries in memory.
 - **[CR-STYLE]**: No comments describing what code does — only why. No unwired/speculative adapters. No backward-compat shims. No defensive handling for impossible cases. No bare excepts.
 - **[CR-CITATION]**: Review STATUS_REPORTs must cite rule IDs (e.g. `[CR-TESTS]`, `[CR-CONTRACT]`) or state `[judgment call]`. Findings format: `severity | file:line | rule_id | impact | safe_fix`.
 

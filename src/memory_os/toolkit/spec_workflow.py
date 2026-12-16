@@ -178,10 +178,11 @@ Status: mandatory.
    Specs, memory nodes, telemetry, and handoffs must not store raw secrets,
    tokens, credential values, or secret-bearing logs.
 
-8. Telegraphic English under the hood ([CR-LANG]).
-   Code, comments, docstrings, logs, CLI output, specs, docs, memory nodes,
+8. Telegraphic English for code and technical docs ([CR-LANG]).
+   Code, comments, docstrings, logs, CLI output, specs, technical docs,
    handoffs, and commit messages MUST use telegraphic, token-optimized English.
-   Use other languages only in direct chat replies matching the user's language.
+   Localized text is allowed in chat replies matching the user's language,
+   input-side matchers/fixtures, and localized memory entries when needed.
 """
 
 

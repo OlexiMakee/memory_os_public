@@ -333,7 +333,7 @@ class ContextPackBuilder:
         lang_policy = pack.get("language_policy")
         constraints = list(pack.get("constraints") or [])
         if lang_policy and lang_policy not in {"off", "any"}:
-            policy_line = f"[CR-LANG] language_policy={lang_policy}: telegraphic English under the hood; user language in chat only."
+            policy_line = f"[CR-LANG] language_policy={lang_policy}: telegraphic English for code/comments/technical docs; localized text allowed in chat & memory entries when needed."
             if policy_line not in constraints:
                 constraints.insert(0, policy_line)
         if not constraints:
