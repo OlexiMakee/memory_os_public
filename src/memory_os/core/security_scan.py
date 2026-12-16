@@ -28,6 +28,30 @@ RE_ASSIGNMENTS = re.compile(
 
 RE_BEARER = re.compile(r"(?i)bearer\s+([A-Za-z0-9_\-\.\~]{10,})")
 
+ENV_TEMPLATE_FILENAMES = frozenset({
+    ".env.example",
+    ".env.sample",
+    ".env.template",
+    ".env.dist",
+})
+
+RE_SENSITIVE_ENV_PATH = re.compile(
+    r"(?<![A-Za-z0-9_-])\.env(?:\.(?!(?:example|sample|template|dist)(?![A-Za-z0-9_.-]))[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_.-])",
+    re.IGNORECASE,
+)
+
+
+def is_sensitive_env_path(path_str: str) -> bool:
+    """Return True if path_str references a real .env file (excluding public templates)."""
+    normalized = path_str.replace("\\", "/").strip()
+    filename = os.path.basename(normalized).lower()
+    clean_name = re.split(r"[:#]", filename, maxsplit=1)[0]
+    if clean_name in ENV_TEMPLATE_FILENAMES:
+        return False
+    if clean_name == ".env" or clean_name.startswith(".env.") or clean_name.endswith(".env"):
+        return True
+    return bool(RE_SENSITIVE_ENV_PATH.search(normalized))
+
 PROMPT_INJECTION_PHRASES = [
     "ignore previous instructions",
     "disregard the above",
@@ -212,8 +236,8 @@ class SecurityScanner:
                     })
         else:
             # Fallback/General check on the raw line text
-            if ".env" in line:
-                # If path/file indicators are in line and it mentions .env
+            if RE_SENSITIVE_ENV_PATH.search(line):
+                # If path/file indicators are in line and it mentions a sensitive .env file
                 if any(ind in line.lower() for ind in ["path", "file", "payload", "evidence"]):
                     findings.append({
                         "file": file_rel_path,
@@ -250,15 +274,12 @@ class SecurityScanner:
             for k, v in obj.items():
                 k_lower = k.lower()
                 if ("path" in k_lower or "file" in k_lower or "evidence" in k_lower) and isinstance(v, str):
-                    filename = os.path.basename(v)
-                    if filename == ".env" or filename.startswith(".env.") or ".env" in filename:
+                    if is_sensitive_env_path(v):
                         return v
                 elif isinstance(v, list) and ("path" in k_lower or "file" in k_lower or "evidence" in k_lower):
                     for item in v:
-                        if isinstance(item, str):
-                            filename = os.path.basename(item)
-                            if filename == ".env" or filename.startswith(".env.") or ".env" in filename:
-                                return item
+                        if isinstance(item, str) and is_sensitive_env_path(item):
+                            return item
                 else:
                     res = self._find_env_file_in_paths(v)
                     if res:
