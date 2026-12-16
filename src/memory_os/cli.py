@@ -1092,6 +1092,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("--semantic", action="store_true", help="Force semantic vector search instead of lexical/keyword search.")
     search_parser.add_argument("--hybrid", action="store_true", help="Reciprocal Rank Fusion (RRF) combining lexical FTS5 and semantic vectors.")
     search_parser.add_argument("--all-time", action="store_true", help="Include temporally expired facts (valid_until in past).")
+    search_parser.add_argument("--include-superseded", action="store_true", help="Include superseded and archived nodes in search results.")
     search_parser.set_defaults(func=cmd_search)
 
     stats_parser = subparsers.add_parser("stats", help=argparse.SUPPRESS)
@@ -1186,6 +1187,7 @@ def build_parser() -> argparse.ArgumentParser:
     memory_write_parser.add_argument("--tags", default=None, help="Comma-separated tags.")
     memory_write_parser.add_argument("--confidence", type=float, default=0.8, help="Candidate confidence 0..1 (default 0.8).")
     memory_write_parser.add_argument("--validator", default=None, help="Recorded validator id (defaults to MEMORY_OS_AGENT_ID).")
+    memory_write_parser.add_argument("--supersedes", action="append", default=[], help="Repeatable. Node ID(s) marked superseded by this node.")
     memory_write_parser.set_defaults(func=cmd_memory_write)
 
     memory_log_parser = memory_history_subparsers.add_parser("log", help="Chronological event history, optionally scoped to one node.")
@@ -1410,6 +1412,33 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_install_parser.add_argument("--dry-run", action="store_true")
     mcp_install_parser.add_argument("--format", choices={"text", "json"}, default="text")
     mcp_install_parser.set_defaults(func=handle_mcp_install_cli)
+
+    from memory_os.toolkit.output_indexer import (
+        DEFAULT_TIMEOUT_SEC,
+        handle_exec_indexed_cli,
+        handle_exec_search_cli,
+    )
+
+    exec_indexed_parser = subparsers.add_parser(
+        "exec-indexed",
+        help="Run a command (or read --stdin) and offload large output into SQLite FTS5.",
+    )
+    exec_indexed_parser.add_argument("--threshold", type=int, default=4096, help="Byte threshold before indexing (default 4096).")
+    exec_indexed_parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SEC, help="Command timeout in seconds (default 120.0).")
+    exec_indexed_parser.add_argument("--stdin", action="store_true", help="Read output from stdin instead of executing a command.")
+    exec_indexed_parser.add_argument("--json", action="store_true", help="Emit JSON result to stdout.")
+    exec_indexed_parser.add_argument("cmd", nargs=argparse.REMAINDER, help="Command and arguments to execute (after --).")
+    exec_indexed_parser.set_defaults(func=handle_exec_indexed_cli)
+
+    exec_search_parser = subparsers.add_parser(
+        "exec-search",
+        help="Search indexed tool output chunks by run_id using BM25 FTS5.",
+    )
+    exec_search_parser.add_argument("run_id", help="Indexed run ID returned by exec-indexed.")
+    exec_search_parser.add_argument("query", help="Search query.")
+    exec_search_parser.add_argument("--limit", type=int, default=5, help="Max chunks to return (default 5).")
+    exec_search_parser.add_argument("--json", action="store_true", help="Emit JSON result to stdout.")
+    exec_search_parser.set_defaults(func=handle_exec_search_cli)
 
     git_commit_safe_parser = subparsers.add_parser(
         "git-commit-safe",

@@ -26,11 +26,28 @@ def test_clean_room_export_strips_forbidden_paths_and_passes_gate(tmp_path: Path
     assert (staging / "pyproject.toml").is_file()
     assert (staging / "action.yml").is_file()
     assert (staging / "README.md").is_file()
-    assert (staging / "docs" / "LAUNCH_PACK.md").is_file()
     assert (staging / "src" / "memory_os" / "core" / "timecode.py").is_file()
+    assert (staging / "src" / "memory_os" / "toolkit" / "output_indexer.py").is_file()
     assert not (staging / "src" / "memory_os" / "ide_grant_private.py").exists()
     assert not (staging / "src" / "memory_os" / "user_persona").exists()
     assert not (staging / "src" / "memory_os" / "lora").exists()
+    # Internal dev docs, personal host setup, release exporter & orphaned cut test stay stripped
+    for private_rel in (
+        "CONTEXT_CHECKPOINT.md",
+        "UBUNTU_LOCAL_SETUP.md",
+        "docs/LAUNCH_PACK.md",
+        "scripts/build_public_release.py",
+        "tests/test_telegram_polling.py",
+    ):
+        assert not (staging / private_rel).exists(), f"Private/dev file leaked: {private_rel}"
+    # Verify zero hardcoded personal user paths in exported public tree
+    import re
+    abs_user_re = re.compile(r"/(?:home|Users)/[A-Za-z0-9_-]+/")
+    for fpath in staging.rglob("*"):
+        if not fpath.is_file() or fpath.suffix not in {".py", ".md", ".yml", ".yaml", ".toml", ".sh", ".json"}:
+            continue
+        text = fpath.read_text(encoding="utf-8", errors="ignore")
+        assert not abs_user_re.search(text), f"Personal path leaked in {fpath}"
     # PRODUCT_BOUNDARY.md CUT modules stay synchronized and stripped
     for cut_rel in (
         "src/memory_os/toolkit/startup_profile.py",

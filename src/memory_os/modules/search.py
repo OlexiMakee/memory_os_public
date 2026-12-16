@@ -163,17 +163,23 @@ class MemorySearcher:
         semantic: bool = False,
         hybrid: bool = False,
         all_time: bool = False,
+        include_superseded: bool = False,
     ) -> List[Dict[str, Any]]:
         current_version = getattr(self.repository, "get_version_hash", lambda: "")()
         if current_version and current_version != self._cache_version:
             self._query_cache.clear()
             self._cache_version = current_version
             
-        cache_key = (query, depth, semantic, hybrid, all_time)
+        cache_key = (query, depth, semantic, hybrid, all_time, include_superseded)
         if cache_key in self._query_cache:
             return self._query_cache[cache_key]
             
         nodes = self._load_nodes()
+        if not include_superseded:
+            nodes = [
+                n for n in nodes
+                if str(n.get("status", "")).lower() not in {"superseded", "archived"}
+            ]
         edges = self._load_edges()
         snapshot = self._load_snapshot()
 
@@ -216,6 +222,10 @@ class MemorySearcher:
             if sqlite_results:
                 for res in sqlite_results:
                     nid = res["id"]
+                    if not include_superseded:
+                        res_status = str(res.get("status", "")).lower()
+                        if res_status in {"superseded", "archived"} or nid not in nodes_by_id:
+                            continue
                     score = res.get("search_score", 1.0)
                     if res.get("status") in ["stale", "superseded"]:
                         score *= 0.5

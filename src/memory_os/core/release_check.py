@@ -76,6 +76,12 @@ CLEAN_ROOM_FORBIDDEN_PATHS = (
     "src/memory_os/docs/encyclopedia",
     "scripts/agy_workflow.py",
     "scripts/start_llama_server.sh",
+    "scripts/build_public_release.py",
+    # Internal development checkpoints, personal machine setup & launch drafts
+    "CONTEXT_CHECKPOINT.md",
+    "UBUNTU_LOCAL_SETUP.md",
+    "docs/LAUNCH_PACK.md",
+    "tests/test_telegram_polling.py",
 )
 
 CLEAN_ROOM_FORBIDDEN_PATTERNS = (

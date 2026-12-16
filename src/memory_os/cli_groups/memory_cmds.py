@@ -368,6 +368,25 @@ def cmd_memory_write(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     validator = args.validator or os.environ.get("MEMORY_OS_AGENT_ID", "cli")
 
     lifecycle = LifecycleManager(config)
+    supersedes = [
+        item.strip()
+        for raw in (getattr(args, "supersedes", None) or [])
+        for item in str(raw).split(",")
+        if item.strip()
+    ]
+    if supersedes:
+        if node_id in set(supersedes):
+            print(f"Error: node '{node_id}' cannot supersede itself", file=sys.stderr)
+            return 1
+        existing_ids = {
+            n.get("id")
+            for n in FileSystemMemoryStorage().load_jsonl(config.memory_dir / "nodes.jsonl")
+        }
+        missing = [nid for nid in supersedes if nid not in existing_ids]
+        if missing:
+            print(f"Error: --supersedes target(s) not found: {', '.join(missing)}", file=sys.stderr)
+            return 1
+
     rc = lifecycle.propose_candidate(
         node_id=node_id,
         node_type=args.node_type,
@@ -377,8 +396,15 @@ def cmd_memory_write(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         validator=validator,
         tags=args.tags,
     )
+    if rc == 0 and supersedes:
+        rc = lifecycle.supersede_nodes(
+            old_node_ids=supersedes,
+            new_node_id=node_id,
+            validator=validator,
+        )
     if rc == 0:
-        print(f"recorded {node_id} [draft, confidence={args.confidence}] — promote via lifecycle gate")
+        sup_note = f" (supersedes {', '.join(supersedes)})" if supersedes else ""
+        print(f"recorded {node_id} [draft, confidence={args.confidence}]{sup_note} — promote via lifecycle gate")
     return rc
 
 def cmd_memory_log(args: argparse.Namespace, config: MemoryOSConfig) -> int:
@@ -768,6 +794,7 @@ def cmd_search(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         semantic=getattr(args, "semantic", False),
         hybrid=getattr(args, "hybrid", False),
         all_time=getattr(args, "all_time", False),
+        include_superseded=getattr(args, "include_superseded", False),
     )
 
     if args.json:

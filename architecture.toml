@@ -8,7 +8,8 @@ sqlite3 = [
     "src/memory_os/core/core.py",
     "src/memory_os/toolkit/doctor.py",
     "src/memory_os/adapters/otel_exporter.py",
-    "src/memory_os/adapters/phoenix_exporter.py"
+    "src/memory_os/adapters/phoenix_exporter.py",
+    "src/memory_os/toolkit/output_indexer.py"
 ]
 socket = [
     "src/memory_os/toolkit/daemon_client.py", 
@@ -53,7 +54,8 @@ subprocess = [
     "src/memory_os/toolkit/model_catalog.py",
     "src/memory_os/toolkit/bootstrap_installer.py",
     "src/memory_os/toolkit/multiplexer_manager.py",
-    "src/memory_os/adapters/_relay.py"
+    "src/memory_os/adapters/_relay.py",
+    "src/memory_os/toolkit/output_indexer.py"
 ]
 
 [forbidden_patterns]

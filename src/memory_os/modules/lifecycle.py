@@ -120,6 +120,65 @@ class LifecycleManager:
         self.repository.emit_event(new_event)
         return 0
 
+    def supersede_nodes(
+        self,
+        old_node_ids: List[str],
+        new_node_id: str,
+        validator: Optional[str] = None,
+    ) -> int:
+        """Mark old_node_ids as superseded by new_node_id via patch-backed update."""
+        targets = [nid.strip() for nid in old_node_ids if nid and nid.strip()]
+        if not targets:
+            return 0
+        target_set = set(targets)
+        if new_node_id in target_set:
+            raise ValueError(f"Node '{new_node_id}' cannot supersede itself.")
+        nodes_file = self.config.memory_dir / "nodes.jsonl"
+        nodes = self._load_jsonl(nodes_file)
+        existing_ids = {n.get("id") for n in nodes}
+        missing = [nid for nid in targets if nid not in existing_ids]
+        if missing:
+            logger.info(f"ERROR: Supersede target(s) not found: {', '.join(missing)}")
+            return 1
+
+        now_str = now_local_iso(self.config)
+        dep_events: List[Dict[str, Any]] = []
+        for node in nodes:
+            nid = node.get("id")
+            if nid not in target_set:
+                continue
+            node["status"] = "superseded"
+            node["superseded_by"] = new_node_id
+            node["freshness"] = now_str
+            node["valid_until"] = now_str
+            dep_events.append({
+                "timestamp": now_str,
+                "event": "memory.node.deprecated",
+                "node_id": nid,
+                "claim": f"Superseded by {new_node_id}",
+                "superseded_by": new_node_id,
+                "evidence": node.get("evidence", []),
+                "validator": validator or "lifecycle_manager",
+                "status": "accepted",
+            })
+
+        reason = f"supersede {','.join(targets)} by {new_node_id}"
+        if not self._replace_nodes_via_patch(nodes, events=dep_events, reason=reason):
+            logger.info(f"ERROR: Failed to supersede node(s): {', '.join(targets)}")
+            return 1
+
+        for old_id in targets:
+            self.repository.upsert_edge_with_protocol(
+                {
+                    "source": new_node_id,
+                    "target": old_id,
+                    "type": "overrides",
+                    "reason": f"explicit --supersedes by {new_node_id}",
+                },
+                protocol_level=8,
+            )
+        return 0
+
     def propose_candidate(
         self,
         node_id: str,
