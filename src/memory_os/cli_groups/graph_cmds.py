@@ -133,3 +133,48 @@ def cmd_warn(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             ev = f" [{', '.join(w['evidence'])}]" if w.get("evidence") else ""
             print(f"  [!] {w['id']}{ev}: {w['summary']}")
     return 0
+
+
+def cmd_edge(args: argparse.Namespace, config: MemoryOSConfig) -> int:
+    from memory_os.core.repository import MemoryRepository
+    from memory_os.core.storage import FileSystemMemoryStorage
+    from memory_os.toolkit.edge_ops import EdgeOpError, add_edges, remove_edges
+
+    repo = MemoryRepository(FileSystemMemoryStorage(), config)
+    try:
+        if args.edge_action == "add":
+            result = add_edges(
+                repo,
+                [{
+                    "source": args.source,
+                    "target": args.target,
+                    "type": args.edge_type,
+                    "reason": args.reason,
+                    "evidence": [e for chunk in args.evidence for e in chunk.split(",") if e],
+                    "confidence": args.confidence,
+                }],
+                protocol_level=args.protocol,
+                dry_run=args.dry_run,
+            )
+            verb = "would add" if args.dry_run else "added"
+        else:
+            if (args.source is None) != (args.target is None) or (args.source and not args.edge_type):
+                print("Error: give both source and target plus --type, or use --reason/--run-id", file=sys.stderr)
+                return 2
+            key = (args.source, args.target, args.edge_type) if args.source else None
+            if key is None and args.edge_type:
+                print("Error: --type alone is not a selector; add source and target", file=sys.stderr)
+                return 2
+            result = remove_edges(repo, key=key, reason=args.reason, run_id=args.run_id, dry_run=args.dry_run)
+            verb = "would remove" if args.dry_run else "removed"
+    except EdgeOpError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    if _is_json(args):
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        print(f"{verb} {len(result.keys)} edge(s) [run_id={result.run_id}]")
+        for source, target, edge_type in result.keys:
+            print(f"  {source} --{edge_type}--> {target}")
+    return 0

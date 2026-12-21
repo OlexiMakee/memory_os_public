@@ -383,6 +383,21 @@ def cmd_memory_write(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     else:
         evidence_items = [item.strip() for item in str(raw_evidence or "").split(",") if item.strip()]
 
+    relation_edges = []
+    if getattr(args, "relates_to", None):
+        from memory_os.toolkit.edge_ops import EdgeOpError, add_edges, parse_relation_spec
+        for spec in args.relates_to:
+            target, edge_type = parse_relation_spec(spec)
+            relation_edges.append({"source": node_id, "target": target, "type": edge_type,
+                                   "reason": "memory write --relates-to", "evidence": []})
+        try:
+            # Validate before the node exists so a bad --relates-to never leaves a half-written write.
+            add_edges(lifecycle.repository, relation_edges, protocol_level=args.protocol,
+                      extra_node_ids=[node_id], dry_run=True)
+        except EdgeOpError as exc:
+            print(f"Error: --relates-to: {exc}", file=sys.stderr)
+            return 1
+
     rc = lifecycle.propose_candidate(
         node_id=node_id,
         node_type=args.node_type,
@@ -398,6 +413,11 @@ def cmd_memory_write(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             new_node_id=node_id,
             validator=validator,
         )
+    if rc == 0 and relation_edges:
+        for edge in relation_edges:
+            edge["evidence"] = list(evidence_items)
+        added = add_edges(lifecycle.repository, relation_edges, protocol_level=args.protocol)
+        print(f"linked {node_id} -> {len(added.keys)} node(s) [run_id={added.run_id}]")
     if rc == 0:
         sup_note = f" (supersedes {', '.join(supersedes)})" if supersedes else ""
         print(f"recorded {node_id} [draft, confidence={args.confidence}]{sup_note} — promote via lifecycle gate")

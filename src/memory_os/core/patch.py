@@ -45,7 +45,7 @@ class RelationPatch:
         )
 
 
-_EDGE_DIFF_OPERATIONS = {"upsert_edge", "upsert_edges", "delete_edge_soft", "restore_edge"}
+_EDGE_DIFF_OPERATIONS = {"upsert_edge", "upsert_edges", "delete_edge_soft", "delete_edges", "restore_edge"}
 _NODE_DIFF_OPERATIONS = {"upsert_node", "deprecate_node", "update_node", "restore_node"}
 _CONTRACT_EDGE_OPERATIONS = {"upsert_edge", "delete_edge_soft"}
 
@@ -355,7 +355,7 @@ class RelationPatchStore:
 
 
 def _edge_keys(patch: RelationPatch) -> set:
-    if patch.operation == "restore_edge":
+    if patch.operation in ("restore_edge", "delete_edges"):
         return {tuple(key) for key in patch.payload.get("keys") or []}
     if patch.operation == "upsert_edges":
         return {(e.get("source"), e.get("target"), e.get("type")) for e in patch.payload.get("edges") or []}
