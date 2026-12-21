@@ -23,7 +23,7 @@ from memory_os.cli_groups.system_cmds import cmd_init, cmd_integrate, cmd_audit,
 from memory_os.cli_groups.llm_cmds import (cmd_idea, cmd_eval, cmd_route, cmd_budget, cmd_adapters_audit, cmd_mcp, cmd_run, cmd_provider, cmd_prompt, cmd_compile_prompt)
 from memory_os.cli_groups.spec_cmds import (cmd_workflows, cmd_spec, cmd_contract, cmd_context, cmd_evidence, cmd_security_scan, cmd_review_pack, cmd_codebase, cmd_triage, cmd_review, cmd_approve)
 from memory_os.cli_groups.misc_cmds import (cmd_giant_scan, cmd_pipeline, cmd_export_skills, cmd_skills)
-from memory_os.cli_groups.graph_cmds import (cmd_graph, cmd_warn)
+from memory_os.cli_groups.graph_cmds import (cmd_edge, cmd_graph, cmd_warn)
 
 
 # Load .env from the current working directory (the user's project root)
@@ -804,6 +804,29 @@ def build_parser() -> argparse.ArgumentParser:
     codebase_index_parser.add_argument("--format", choices={"json", "text"}, default="text")
     codebase_index_parser.set_defaults(func=cmd_codebase)
 
+    edge_parser = subparsers.add_parser("edge", help="Deterministic, patch-backed edge add/remove.")
+    edge_subparsers = edge_parser.add_subparsers(dest="edge_action", required=True)
+    edge_add_parser = edge_subparsers.add_parser("add", help="Add one explicit edge (no scoring).")
+    edge_add_parser.add_argument("source", help="Source node ID.")
+    edge_add_parser.add_argument("target", help="Target node ID.")
+    edge_add_parser.add_argument("--type", dest="edge_type", default="depends_on", help="Relation type (default depends_on).")
+    edge_add_parser.add_argument("--reason", default="explicit", help="Recorded reason (default 'explicit').")
+    edge_add_parser.add_argument("--evidence", nargs="*", default=[], help="Evidence files/URLs.")
+    edge_add_parser.add_argument("--confidence", type=float, default=1.0)
+    edge_add_parser.add_argument("--protocol", type=int, default=None, help="Protocol level (default: relation's deterministic level).")
+    edge_add_parser.add_argument("--dry-run", action="store_true")
+    edge_add_parser.add_argument("--format", choices={"json", "text"}, default="text")
+    edge_add_parser.set_defaults(func=cmd_edge)
+    edge_remove_parser = edge_subparsers.add_parser("remove", help="Remove edges by key, --reason and/or --run-id (selectors are ANDed).")
+    edge_remove_parser.add_argument("source", nargs="?", default=None, help="Source node ID (with target and --type).")
+    edge_remove_parser.add_argument("target", nargs="?", default=None, help="Target node ID.")
+    edge_remove_parser.add_argument("--type", dest="edge_type", default=None, help="Relation type; required with source/target.")
+    edge_remove_parser.add_argument("--reason", default=None, help="Exact edge reason, e.g. 'text-match'.")
+    edge_remove_parser.add_argument("--run-id", dest="run_id", default=None, help="Edges written by this link-infer / edge add run.")
+    edge_remove_parser.add_argument("--dry-run", action="store_true")
+    edge_remove_parser.add_argument("--format", choices={"json", "text"}, default="text")
+    edge_remove_parser.set_defaults(func=cmd_edge)
+
     graph_parser = subparsers.add_parser("graph", help="Query the memory graph (explain, path, report).")
     graph_subparsers = graph_parser.add_subparsers(dest="graph_action", required=True)
 
@@ -938,6 +961,8 @@ def build_parser() -> argparse.ArgumentParser:
     memory_write_parser.add_argument("--validator", default=None, help="Recorded validator id (defaults to MEMORY_OS_AGENT_ID).")
     memory_write_parser.add_argument("--supersedes", action="append", default=[], help="Repeatable. Node ID(s) marked superseded by this node.")
     memory_write_parser.add_argument("--allow-non-ascii", action="store_true", help="Allow non-ASCII alphabetic text even under en-strict language_policy.")
+    memory_write_parser.add_argument("--relates-to", dest="relates_to", action="append", default=[], metavar="ID[:TYPE]", help="Repeatable. Explicit edge new-node -> ID (TYPE defaults to depends_on). Validated before the node is written.")
+    memory_write_parser.add_argument("--protocol", type=int, default=None, help="Protocol level for --relates-to edges (default: relation's deterministic level).")
     memory_write_parser.set_defaults(func=cmd_memory_write)
 
     memory_log_parser = memory_history_subparsers.add_parser("log", help="Chronological event history, optionally scoped to one node.")

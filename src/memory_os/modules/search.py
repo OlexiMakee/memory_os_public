@@ -583,6 +583,10 @@ class MemorySearcher:
             for edge in patch.payload.get("edges") or []:
                 db.insert_graph_edge(edge.get("source"), edge.get("target"), edge.get("type"))
             return
+        elif patch.operation == "delete_edges":
+            for source, target, edge_type in patch.payload.get("keys") or []:
+                db.delete_graph_edge(source, target, edge_type)
+            return
         elif patch.operation == "restore_edge":
             self.repository.sync_graph_edges()
             return

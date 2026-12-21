@@ -56,7 +56,7 @@ def _resolve_node(nodes: List[MemoryNode], query: str) -> Optional[MemoryNode]:
 
 
 def _edge_origin(edge: MemoryEdge) -> str:
-    return edge.origin if edge.origin in {"EXTRACTED", "INFERRED"} else "UNSPECIFIED"
+    return edge.origin if edge.origin in {"EXTRACTED", "INFERRED", "EXPLICIT"} else "UNSPECIFIED"
 
 
 def explain_node(config: MemoryOSConfig, query: str) -> Dict[str, Any]:

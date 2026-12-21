@@ -393,6 +393,15 @@ class MemoryRepository:
             self.storage.save_jsonl(self._get_edges_path(), edges)
             changed_graph = True
 
+        elif patch.operation == "delete_edges":
+            keys = {tuple(key) for key in patch.payload.get("keys") or []}
+            edges = self.storage.load_jsonl(self._get_edges_path())
+            kept = [e for e in edges if (e.get("source"), e.get("target"), e.get("type")) not in keys]
+            if len(kept) == len(edges):
+                return False
+            self.storage.save_jsonl(self._get_edges_path(), kept)
+            changed_graph = True
+
         elif patch.operation == "delete_edge_soft":
             edges = self.storage.load_jsonl(self._get_edges_path())
             new_edges = [
