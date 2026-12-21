@@ -45,9 +45,8 @@ class RelationPatch:
         )
 
 
-_EDGE_OPERATIONS = {"upsert_edge", "delete_edge_soft", "replace_edges"}
-_NODE_OPERATIONS = {"upsert_node", "deprecate_node", "update_node", "replace_nodes"}
-_EVENT_OPERATIONS = {"replace_events"}
+_EDGE_DIFF_OPERATIONS = {"upsert_edge", "delete_edge_soft", "restore_edge"}
+_NODE_DIFF_OPERATIONS = {"upsert_node", "deprecate_node", "update_node", "restore_node"}
 _CONTRACT_EDGE_OPERATIONS = {"upsert_edge", "delete_edge_soft"}
 
 
@@ -60,7 +59,17 @@ class RelationPatchStore:
             from memory_os.core.registry import RelationContractRegistry
             registry = RelationContractRegistry()
         self.registry = registry
-        self._patches: Dict[str, RelationPatch] = {p.id: p for p in repository.get_patches()}
+        # Only patches touched through this store are cached; anything else is
+        # streamed from patches.jsonl on demand so init cost is O(1) in history size.
+        self._patches: Dict[str, RelationPatch] = {}
+
+    def _lookup(self, patch_id: str) -> Optional[RelationPatch]:
+        patch = self._patches.get(patch_id)
+        if patch is None:
+            patch = self.repository.find_patch(patch_id)
+            if patch is not None:
+                self._patches[patch_id] = patch
+        return patch
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -103,7 +112,22 @@ class RelationPatchStore:
             )
 
     def _snapshot_before_apply(self, patch: RelationPatch) -> Dict[str, Any]:
-        if patch.operation in _NODE_OPERATIONS:
+        """Capture only the rows the patch can touch, never the whole graph."""
+        if patch.operation in _EDGE_DIFF_OPERATIONS:
+            key = _edge_key(patch)
+            edges = self.repository.storage.load_jsonl(self.repository._get_edges_path())
+            rows = [
+                {"index": idx, "row": edge}
+                for idx, edge in enumerate(edges)
+                if (edge.get("source"), edge.get("target"), edge.get("type")) == key
+            ]
+            return {"edge_diff": {"key": list(key), "rows": rows}}
+        if patch.operation in _NODE_DIFF_OPERATIONS:
+            node_id = _node_id(patch)
+            nodes = self.repository.storage.load_jsonl(self.repository._get_nodes_path())
+            rows = [{"index": idx, "row": node} for idx, node in enumerate(nodes) if node.get("id") == node_id]
+            return {"node_diff": {"id": node_id, "rows": rows}}
+        if patch.operation == "replace_nodes":
             get_nodes = getattr(self.repository, "get_local_nodes", self.repository.get_nodes)
             return {
                 "nodes": [
@@ -111,14 +135,14 @@ class RelationPatchStore:
                     for node in get_nodes()
                 ]
             }
-        if patch.operation in _EDGE_OPERATIONS:
+        if patch.operation == "replace_edges":
             return {
                 "edges": [
                     edge.to_dict() if hasattr(edge, "to_dict") else dict(edge)
                     for edge in self.repository.get_edges()
                 ]
             }
-        if patch.operation in _EVENT_OPERATIONS:
+        if patch.operation == "replace_events":
             return {"events": [dict(event) for event in self.repository.get_events()]}
         return {}
 
@@ -126,7 +150,26 @@ class RelationPatchStore:
         if not snapshot:
             return False
 
-        if "nodes" in snapshot:
+        if "edge_diff" in snapshot:
+            diff = snapshot["edge_diff"]
+            source, target, edge_type = diff["key"]
+            rollback_patch = self.repository._make_patch(
+                operation="restore_edge",
+                source=source,
+                target=target,
+                patch_type=edge_type,
+                payload={"key": list(diff["key"]), "rows": diff["rows"]},
+                reason=f"rollback patch {patch.id}",
+            )
+        elif "node_diff" in snapshot:
+            diff = snapshot["node_diff"]
+            rollback_patch = self.repository._make_patch(
+                operation="restore_node",
+                target=diff["id"],
+                payload={"id": diff["id"], "rows": diff["rows"]},
+                reason=f"rollback patch {patch.id}",
+            )
+        elif "nodes" in snapshot:
             rollback_patch = self.repository._make_patch(
                 operation="replace_nodes",
                 target="memory/nodes.jsonl",
@@ -176,11 +219,9 @@ class RelationPatchStore:
         if not archive_path.exists():
             return None
         try:
-            for line in archive_path.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                row = json.loads(line)
+            with open(archive_path, "r", encoding="utf-8") as handle:
+                rows = [json.loads(line) for line in handle if patch.id in line]
+            for row in rows:
                 if row.get("patch_id") != patch.id:
                     continue
                 snapshot = row.get("rollback")
@@ -225,7 +266,7 @@ class RelationPatchStore:
         the contract's min_verify_protocol for this relation type.
         Returns False if the patch is not found or is not in pending state.
         """
-        patch = self._patches.get(patch_id)
+        patch = self._lookup(patch_id)
         if not patch:
             return False
 
@@ -256,7 +297,7 @@ class RelationPatchStore:
         """
         patches = []
         for patch_id in patch_ids:
-            patch = self._patches.get(patch_id)
+            patch = self._lookup(patch_id)
             if not patch or patch.status != "pending":
                 return False
             self._validate_apply(patch)
@@ -282,12 +323,12 @@ class RelationPatchStore:
         return True
 
     def rollback(self, patch_id: str) -> bool:
-        """Mark an applied patch as rolled back.
+        """Restore the rows the patch touched and mark it rolled back.
 
-        Note: structural rollback (undoing the persisted edge/node) requires
-        tracking prior state and is not yet implemented.
+        Diff snapshots restore only the touched key, so later patches on other
+        keys survive; legacy full snapshots still replace the whole file.
         """
-        patch = self._patches.get(patch_id)
+        patch = self._lookup(patch_id)
         if not patch:
             return False
 
@@ -306,4 +347,23 @@ class RelationPatchStore:
         return True
 
     def get_patch(self, patch_id: str) -> Optional[RelationPatch]:
-        return self._patches.get(patch_id)
+        return self._lookup(patch_id)
+
+
+def _edge_key(patch: RelationPatch) -> tuple:
+    if patch.operation == "restore_edge":
+        return tuple(patch.payload.get("key") or ())
+    raw = patch.payload.get("edge") if patch.operation == "upsert_edge" else None
+    if raw:
+        return (raw.get("source"), raw.get("target"), raw.get("type"))
+    return (patch.source, patch.target, patch.type)
+
+
+def _node_id(patch: RelationPatch) -> str:
+    if patch.operation == "restore_node":
+        return patch.payload.get("id", "")
+    if patch.operation == "upsert_node":
+        raw = patch.payload.get("node")
+        if raw:
+            return raw.get("id", "")
+    return patch.target

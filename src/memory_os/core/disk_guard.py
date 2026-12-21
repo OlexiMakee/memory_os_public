@@ -9,6 +9,8 @@ providers, compaction, or UI — see DEV_STRATEGY.md Stage 1.
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import time
 from dataclasses import dataclass
@@ -24,6 +26,51 @@ DEFAULT_RESOURCES_CONFIG: Dict[str, float] = {
     "max_jsonl_total_mb": 128,
     "max_observed_growth_mb_per_hour": 128,
 }
+
+_PATCH_TAIL_ID = re.compile(r'"id": "([^"\\]*)", "status": "[^"\\]*"\}\s*$')
+
+
+def _patch_line_id(line: str) -> str:
+    # RelationPatch rows end with id/status (dataclass field order), so the
+    # tail regex avoids json-decoding multi-MB legacy snapshot lines.
+    match = _PATCH_TAIL_ID.search(line)
+    if match:
+        return match.group(1).strip()
+    if not line.strip():
+        return ""
+    try:
+        return str(json.loads(line).get("id", "")).strip()
+    except (json.JSONDecodeError, AttributeError):
+        return ""
+
+
+def _is_full_snapshot(rollback: Dict[str, Any]) -> bool:
+    return any(key in rollback for key in ("nodes", "edges", "events"))
+
+
+class _CompactSinks:
+    def __init__(self, dry_run: bool, kept: Path, archive: Path, rollback: Path):
+        self._dry_run = dry_run
+        self._paths = {"kept": kept, "archive": archive, "rollback": rollback}
+        self._handles: Dict[str, Any] = {}
+
+    def write(self, name: str, record: Dict[str, Any]) -> None:
+        if self._dry_run:
+            return
+        handle = self._handles.get(name)
+        if handle is None:
+            handle = open(self._paths[name], "w", encoding="utf-8")
+            self._handles[name] = handle
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def close(self) -> None:
+        for handle in self._handles.values():
+            handle.close()
+
+    def discard(self) -> None:
+        for name in self._handles:
+            self._paths[name].unlink(missing_ok=True)
+
 
 DEFAULT_MEMORY_CONFIG: Dict[str, float] = {
     "events_soft_limit_mb": 16,
@@ -236,98 +283,84 @@ class DiskGuard:
         return result
 
     def compact_patches(self, dry_run: bool = False) -> Dict[str, Any]:
-        """Archive superseded patch rows and externalize rollback snapshots from the hot log."""
+        """Archive superseded patch rows and externalize full-graph rollback snapshots.
+
+        Streams the log twice with bounded memory, so multi-GB histories can be
+        compacted; per-key diff snapshots are small and stay inline.
+        """
+        from memory_os.core.storage import FileSystemMemoryStorage
+
         patches_path = self.config.memory_dir / "patches.jsonl"
         if not patches_path.exists():
             return {"ok": True, "dry_run": dry_run, "action": "patch_archive", "detail": "patches.jsonl missing"}
 
-        records = []
-        for idx, line in enumerate(patches_path.read_text(encoding="utf-8").splitlines()):
-            line = line.strip()
-            if not line:
-                continue
+        with FileSystemMemoryStorage()._locked(patches_path, "ex"):
+            latest_line_by_id: Dict[str, int] = {}
+            with open(patches_path, "r", encoding="utf-8") as handle:
+                for idx, line in enumerate(handle):
+                    patch_id = _patch_line_id(line)
+                    if patch_id:
+                        latest_line_by_id[patch_id] = idx
+            keep_lines = set(latest_line_by_id.values())
+
+            archive_dir = self.config.memory_dir / "archive"
+            stamp = int(time.time())
+            archive_path = archive_dir / f"patches-{stamp}.jsonl"
+            rollback_archive_path = archive_dir / f"patch-rollbacks-{stamp}.jsonl"
+            rollback_relpath = str(rollback_archive_path.relative_to(self.config.root_dir))
+            tmp_path = patches_path.with_name(patches_path.name + ".compact.tmp")
+
+            counts = {"before": 0, "kept": 0, "archived": 0, "rollback": 0}
+            if not dry_run:
+                archive_dir.mkdir(parents=True, exist_ok=True)
+            sinks = _CompactSinks(dry_run, tmp_path, archive_path, rollback_archive_path)
             try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            record["_line_idx"] = idx
-            records.append(record)
+                with open(patches_path, "r", encoding="utf-8") as handle:
+                    for idx, line in enumerate(handle):
+                        if not line.strip():
+                            continue
+                        try:
+                            record = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        counts["before"] += 1
+                        patch_id = str(record.get("id", "")).strip()
+                        if patch_id and idx not in keep_lines:
+                            counts["archived"] += 1
+                            sinks.write("archive", record)
+                            continue
+                        counts["kept"] += 1
+                        payload = record.get("payload")
+                        rollback = payload.get("_rollback") if isinstance(payload, dict) else None
+                        if isinstance(rollback, dict) and _is_full_snapshot(rollback):
+                            counts["rollback"] += 1
+                            sinks.write("rollback", {"patch_id": patch_id, "rollback": rollback})
+                            payload = {k: v for k, v in payload.items() if k != "_rollback"}
+                            payload["_rollback_archived"] = True
+                            payload["_rollback_archive"] = rollback_relpath
+                            record["payload"] = payload
+                        sinks.write("kept", record)
+            finally:
+                sinks.close()
 
-        latest_line_by_id: Dict[str, int] = {}
-        for record in records:
-            patch_id = str(record.get("id", "")).strip()
-            if patch_id:
-                latest_line_by_id[patch_id] = int(record["_line_idx"])
-
-        keep_lines = set(latest_line_by_id.values())
-        kept = [record for record in records if int(record["_line_idx"]) in keep_lines]
-        archived = [record for record in records if int(record["_line_idx"]) not in keep_lines]
-        rollback_archive_candidates = []
-        rollback_archive_ids = set()
-        keep_payload = []
-        for record in kept:
-            clean = {k: v for k, v in record.items() if k != "_line_idx"}
-            payload = clean.get("payload")
-            if not isinstance(payload, dict):
-                keep_payload.append(clean)
-                continue
-            rollback = payload.get("_rollback")
-            if not isinstance(rollback, dict):
-                keep_payload.append(clean)
-                continue
-            payload = dict(payload)
-            payload.pop("_rollback", None)
-            patch_id = str(clean.get("id", ""))
-            rollback_archive_candidates.append({
-                "patch_id": patch_id,
-                "rollback": rollback,
-            })
-            rollback_archive_ids.add(patch_id)
-            clean["payload"] = payload
-            keep_payload.append(clean)
-        result = {
-            "ok": True,
-            "dry_run": dry_run,
-            "action": "patch_archive",
-            "before_records": len(records),
-            "kept_records": len(keep_payload),
-            "archived_records": len(archived),
-            "rollback_archived_records": len(rollback_archive_candidates),
-        }
-        if dry_run or (not archived and not rollback_archive_candidates):
+            result = {
+                "ok": True,
+                "dry_run": dry_run,
+                "action": "patch_archive",
+                "before_records": counts["before"],
+                "kept_records": counts["kept"],
+                "archived_records": counts["archived"],
+                "rollback_archived_records": counts["rollback"],
+            }
+            if dry_run or (not counts["archived"] and not counts["rollback"]):
+                sinks.discard()
+                return result
+            if counts["archived"]:
+                result["archive_path"] = str(archive_path)
+            if counts["rollback"]:
+                result["rollback_archive_path"] = str(rollback_archive_path)
+            os.replace(tmp_path, patches_path)
             return result
-
-        archive_dir = self.config.memory_dir / "archive"
-        archive_dir.mkdir(parents=True, exist_ok=True)
-        archive_path = archive_dir / f"patches-{int(time.time())}.jsonl"
-        archive_payload = [{k: v for k, v in record.items() if k != "_line_idx"} for record in archived]
-        if archive_payload:
-            archive_path.write_text(
-                "\n".join(json.dumps(record, ensure_ascii=False) for record in archive_payload) + "\n",
-                encoding="utf-8",
-            )
-            result["archive_path"] = str(archive_path)
-        if rollback_archive_candidates:
-            rollback_archive_path = archive_dir / f"patch-rollbacks-{int(time.time())}.jsonl"
-            rollback_archive_path.write_text(
-                "\n".join(json.dumps(record, ensure_ascii=False) for record in rollback_archive_candidates) + "\n",
-                encoding="utf-8",
-            )
-            rollback_relpath = rollback_archive_path.relative_to(self.config.root_dir)
-            for record in keep_payload:
-                payload = record.get("payload")
-                if not isinstance(payload, dict) or "_rollback" in payload:
-                    continue
-                if str(record.get("id", "")) not in rollback_archive_ids:
-                    continue
-                payload["_rollback_archived"] = True
-                payload["_rollback_archive"] = str(rollback_relpath)
-            result["rollback_archive_path"] = str(rollback_archive_path)
-        patches_path.write_text(
-            "\n".join(json.dumps(record, ensure_ascii=False) for record in keep_payload) + "\n",
-            encoding="utf-8",
-        )
-        return result
 
     def compact(self, dry_run: bool = False) -> Dict[str, Any]:
         """Run bounded local resource compaction actions."""

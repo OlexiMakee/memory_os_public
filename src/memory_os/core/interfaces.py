@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Iterator, Optional
 
 class IMemoryOSConfig(ABC):
     """Interface for Memory OS configurations."""
@@ -86,6 +86,9 @@ class IMemoryStorage(ABC):
     @abstractmethod
     def append_jsonl(self, filepath: Path, item: Dict[str, Any]) -> None:
         pass
+
+    def iter_jsonl(self, filepath: Path, contains: str = "") -> Iterator[Dict[str, Any]]:
+        yield from self.load_jsonl(filepath)
 
     @abstractmethod
     def load_json(self, filepath: Path) -> Dict[str, Any]:

@@ -547,7 +547,7 @@ class MemorySearcher:
         # 1. Determine which nodes/edges were touched
         touched_node_ids = set()
         
-        if patch.operation in ("upsert_node", "update_node", "deprecate_node"):
+        if patch.operation in ("upsert_node", "update_node", "deprecate_node", "restore_node"):
             if patch.target:
                 touched_node_ids.add(patch.target)
         elif patch.operation == "replace_nodes":
@@ -578,6 +578,11 @@ class MemorySearcher:
             return
         elif patch.operation == "replace_edges":
             self.repository.sync_graph_edges()
+            return
+        elif patch.operation == "restore_edge":
+            db.delete_graph_edge(patch.source, patch.target, patch.type)
+            if patch.payload.get("rows"):
+                db.insert_graph_edge(patch.source, patch.target, patch.type)
             return
         else:
             return

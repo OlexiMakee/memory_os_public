@@ -5,6 +5,13 @@ from memory_os.core.models import MemoryNode, MemoryEdge, TaskCapsule
 from memory_os.core.registry import RelationContractRegistry
 from memory_os.core.config import now_local_iso
 
+def _reinsert_rows(rows: List[Dict[str, Any]], saved: List[Dict[str, Any]]) -> None:
+    # Ascending-index insertion reconstructs the original order because every
+    # row sharing the key was removed first.
+    for item in sorted(saved, key=lambda r: int(r.get("index", 0))):
+        rows.insert(min(int(item.get("index", 0)), len(rows)), dict(item["row"]))
+
+
 class MemoryRepository:
     """Repository pattern abstracting direct file/database operations for Memory OS."""
 
@@ -378,6 +385,23 @@ class MemoryRepository:
             self.storage.save_jsonl(self._get_nodes_path(), nodes)
             changed_graph = True
 
+        elif patch.operation == "restore_edge":
+            key = tuple(patch.payload.get("key") or ())
+            edges = [
+                e for e in self.storage.load_jsonl(self._get_edges_path())
+                if (e.get("source"), e.get("target"), e.get("type")) != key
+            ]
+            _reinsert_rows(edges, patch.payload.get("rows") or [])
+            self.storage.save_jsonl(self._get_edges_path(), edges)
+            changed_graph = True
+
+        elif patch.operation == "restore_node":
+            node_id = patch.payload.get("id")
+            nodes = [n for n in self.storage.load_jsonl(self._get_nodes_path()) if n.get("id") != node_id]
+            _reinsert_rows(nodes, patch.payload.get("rows") or [])
+            self.storage.save_jsonl(self._get_nodes_path(), nodes)
+            changed_graph = True
+
         else:
             raise ValueError(f"Unsupported RelationPatch operation: {patch.operation}")
 
@@ -405,6 +429,15 @@ class MemoryRepository:
             patch = RelationPatch.from_dict(d)
             deduped[patch.id] = patch
         return list(deduped.values())
+
+    def find_patch(self, patch_id: str) -> Optional[Any]:
+        """Latest persisted state of one patch, streamed so cost does not scale with parsed history."""
+        from memory_os.core.patch import RelationPatch
+        found = None
+        for d in self.storage.iter_jsonl(self._get_patches_path(), contains=patch_id):
+            if d.get("id") == patch_id:
+                found = d
+        return RelationPatch.from_dict(found) if found is not None else None
 
     def save_patch(self, patch: Any) -> None:
         self.storage.append_jsonl(self._get_patches_path(), asdict(patch))
