@@ -43,6 +43,22 @@ class FileSystemMemoryStorage(IMemoryStorage):
                             continue
             return items
 
+    def iter_jsonl(self, filepath: Path, contains: str = "") -> Iterator[Dict[str, Any]]:
+        """Stream rows; `contains` skips json.loads for lines that cannot match (raw substring)."""
+        with self._locked(filepath, "sh"):
+            if not filepath.exists():
+                return
+            with open(filepath, "r", encoding="utf-8") as f:
+                for line in f:
+                    if contains and contains not in line:
+                        continue
+                    if not line.strip():
+                        continue
+                    try:
+                        yield json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+
     def save_jsonl(self, filepath: Path, items: List[Dict[str, Any]]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)

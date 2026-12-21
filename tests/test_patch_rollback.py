@@ -76,20 +76,16 @@ def test_patch_store_rollback_restores_previous_node_state(tmp_path):
     assert rollback_events and rollback_events[-1].get("timestamp")
 
 
-def test_patch_store_rollback_restores_from_archived_snapshot(tmp_path):
+def test_patch_store_rollback_restores_from_archived_legacy_snapshot(tmp_path):
     config = _config(tmp_path)
     storage = FileSystemMemoryStorage()
     repo = MemoryRepository(storage, config)
-    store = RelationPatchStore(repo)
 
-    _write_jsonl(
-        config.memory_dir / "nodes.jsonl",
-        [{"id": "fact:existing", "type": "fact", "summary": "original", "evidence": [], "status": "verified"}],
-    )
+    existing = {"id": "fact:existing", "type": "fact", "summary": "original", "evidence": [], "status": "verified"}
+    _write_jsonl(config.memory_dir / "nodes.jsonl", [existing, {"id": "fact:new", "type": "fact", "summary": "tmp"}])
     _write_jsonl(config.memory_dir / "edges.jsonl", [])
     _write_jsonl(config.memory_dir / "events.jsonl", [])
-
-    patch = RelationPatch(
+    legacy = RelationPatch(
         operation="upsert_node",
         source="",
         target="fact:new",
@@ -97,30 +93,17 @@ def test_patch_store_rollback_restores_from_archived_snapshot(tmp_path):
         domain="",
         confidence=1.0,
         evidence=[],
-        reason="add a new node",
+        reason="legacy full snapshot",
         created_by_protocol=0,
         required_verification_protocol=0,
-        payload={
-            "node": {
-                "id": "fact:new",
-                "type": "fact",
-                "summary": "temporary",
-                "evidence": [],
-                "status": "draft",
-                "trust": "unverified",
-                "related_nodes": [],
-                "tags": [],
-            }
-        },
+        payload={"node": {"id": "fact:new"}, "_rollback": {"nodes": [existing]}},
+        status="applied",
     )
+    repo.save_patch(legacy)
 
-    patch_id = store.propose(patch)
-    assert store.apply(patch_id)
     compact_result = DiskGuard(config).compact_patches(dry_run=False)
     assert compact_result["rollback_archived_records"] == 1
 
-    reloaded_store = RelationPatchStore(repo)
-    assert reloaded_store.rollback(patch_id)
+    assert RelationPatchStore(repo).rollback(legacy.id)
     nodes_after_rollback = [row["id"] for row in storage.load_jsonl(config.memory_dir / "nodes.jsonl")]
-    assert "fact:new" not in nodes_after_rollback
     assert nodes_after_rollback == ["fact:existing"]
