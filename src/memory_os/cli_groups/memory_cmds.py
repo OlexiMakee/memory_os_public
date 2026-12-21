@@ -70,6 +70,8 @@ def cmd_link_infer(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         model=getattr(args, "model", None),
         batch_size=args.batch_size,
         exclude_types=exclude or None,
+        focus_nodes=getattr(args, "nodes", None) or None,
+        keep_code_links=getattr(args, "keep_code_links", False),
     )
 
 def cmd_prune(args: argparse.Namespace, config: MemoryOSConfig) -> int:

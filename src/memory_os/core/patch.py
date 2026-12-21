@@ -45,7 +45,7 @@ class RelationPatch:
         )
 
 
-_EDGE_DIFF_OPERATIONS = {"upsert_edge", "delete_edge_soft", "restore_edge"}
+_EDGE_DIFF_OPERATIONS = {"upsert_edge", "upsert_edges", "delete_edge_soft", "restore_edge"}
 _NODE_DIFF_OPERATIONS = {"upsert_node", "deprecate_node", "update_node", "restore_node"}
 _CONTRACT_EDGE_OPERATIONS = {"upsert_edge", "delete_edge_soft"}
 
@@ -75,41 +75,44 @@ class RelationPatchStore:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _contract_types(self, patch: RelationPatch) -> List[str]:
+        if self.registry is None:
+            return []
+        if patch.operation == "upsert_edges":
+            return sorted({str(edge.get("type", "")) for edge in patch.payload.get("edges") or []})
+        if patch.operation in _CONTRACT_EDGE_OPERATIONS:
+            return [patch.type]
+        return []
+
     def _validate_propose(self, patch: RelationPatch) -> None:
         """Raise PatchValidationError if the patch cannot be proposed."""
-        if self.registry is None or patch.operation not in _CONTRACT_EDGE_OPERATIONS:
-            return
-
-        contract = self.registry.get_contract(patch.type)
-        if contract is None:
-            raise PatchValidationError(
-                f"Unknown relation type '{patch.type}'. "
-                "Register it in RelationContractRegistry before proposing patches."
-            )
-
-        if patch.created_by_protocol < contract.min_create_protocol:
-            raise PatchValidationError(
-                f"Patch for '{patch.type}' requires protocol >= {contract.min_create_protocol} "
-                f"to create, but agent has protocol {patch.created_by_protocol}."
-            )
+        for edge_type in self._contract_types(patch):
+            contract = self.registry.get_contract(edge_type)
+            if contract is None:
+                raise PatchValidationError(
+                    f"Unknown relation type '{edge_type}'. "
+                    "Register it in RelationContractRegistry before proposing patches."
+                )
+            if patch.created_by_protocol < contract.min_create_protocol:
+                raise PatchValidationError(
+                    f"Patch for '{edge_type}' requires protocol >= {contract.min_create_protocol} "
+                    f"to create, but agent has protocol {patch.created_by_protocol}."
+                )
 
     def _validate_apply(self, patch: RelationPatch) -> None:
         """Raise PatchValidationError if the patch cannot be applied."""
-        if self.registry is None or patch.operation not in _CONTRACT_EDGE_OPERATIONS:
-            return
-
-        contract = self.registry.get_contract(patch.type)
-        if contract is None:
-            raise PatchValidationError(
-                f"Unknown relation type '{patch.type}'. Cannot apply patch."
-            )
-
-        if patch.required_verification_protocol < contract.min_verify_protocol:
-            raise PatchValidationError(
-                f"Patch for '{patch.type}' requires verification protocol >= "
-                f"{contract.min_verify_protocol}, but patch declares "
-                f"{patch.required_verification_protocol}."
-            )
+        for edge_type in self._contract_types(patch):
+            contract = self.registry.get_contract(edge_type)
+            if contract is None:
+                raise PatchValidationError(
+                    f"Unknown relation type '{edge_type}'. Cannot apply patch."
+                )
+            if patch.required_verification_protocol < contract.min_verify_protocol:
+                raise PatchValidationError(
+                    f"Patch for '{edge_type}' requires verification protocol >= "
+                    f"{contract.min_verify_protocol}, but patch declares "
+                    f"{patch.required_verification_protocol}."
+                )
 
     def _snapshot_before_apply(self, patch: RelationPatch) -> Dict[str, Any]:
         """Capture only the rows the patch can touch, never the whole graph."""
@@ -241,6 +244,7 @@ class RelationPatchStore:
             "validator": "relation_patch_store",
             "status": "accepted",
             "patch_id": patch.id,
+            **({"run_id": patch.payload["run_id"]} if patch.payload.get("run_id") else {}),
             "timestamp": now_local_iso(getattr(self.repository, "config", None)),
         }
 
@@ -353,6 +357,8 @@ class RelationPatchStore:
 def _edge_keys(patch: RelationPatch) -> set:
     if patch.operation == "restore_edge":
         return {tuple(key) for key in patch.payload.get("keys") or []}
+    if patch.operation == "upsert_edges":
+        return {(e.get("source"), e.get("target"), e.get("type")) for e in patch.payload.get("edges") or []}
     raw = patch.payload.get("edge") if patch.operation == "upsert_edge" else None
     if raw:
         return {(raw.get("source"), raw.get("target"), raw.get("type"))}
