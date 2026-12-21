@@ -580,9 +580,7 @@ class MemorySearcher:
             self.repository.sync_graph_edges()
             return
         elif patch.operation == "restore_edge":
-            db.delete_graph_edge(patch.source, patch.target, patch.type)
-            if patch.payload.get("rows"):
-                db.insert_graph_edge(patch.source, patch.target, patch.type)
+            self.repository.sync_graph_edges()
             return
         else:
             return

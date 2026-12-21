@@ -114,14 +114,14 @@ class RelationPatchStore:
     def _snapshot_before_apply(self, patch: RelationPatch) -> Dict[str, Any]:
         """Capture only the rows the patch can touch, never the whole graph."""
         if patch.operation in _EDGE_DIFF_OPERATIONS:
-            key = _edge_key(patch)
+            keys = _edge_keys(patch)
             edges = self.repository.storage.load_jsonl(self.repository._get_edges_path())
             rows = [
                 {"index": idx, "row": edge}
                 for idx, edge in enumerate(edges)
-                if (edge.get("source"), edge.get("target"), edge.get("type")) == key
+                if (edge.get("source"), edge.get("target"), edge.get("type")) in keys
             ]
-            return {"edge_diff": {"key": list(key), "rows": rows}}
+            return {"edge_diff": {"keys": [list(k) for k in sorted(keys)], "rows": rows}}
         if patch.operation in _NODE_DIFF_OPERATIONS:
             node_id = _node_id(patch)
             nodes = self.repository.storage.load_jsonl(self.repository._get_nodes_path())
@@ -152,13 +152,13 @@ class RelationPatchStore:
 
         if "edge_diff" in snapshot:
             diff = snapshot["edge_diff"]
-            source, target, edge_type = diff["key"]
+            source, target, edge_type = diff["keys"][0] if len(diff["keys"]) == 1 else ("", "", "")
             rollback_patch = self.repository._make_patch(
                 operation="restore_edge",
                 source=source,
                 target=target,
                 patch_type=edge_type,
-                payload={"key": list(diff["key"]), "rows": diff["rows"]},
+                payload={"keys": diff["keys"], "rows": diff["rows"]},
                 reason=f"rollback patch {patch.id}",
             )
         elif "node_diff" in snapshot:
@@ -350,13 +350,13 @@ class RelationPatchStore:
         return self._lookup(patch_id)
 
 
-def _edge_key(patch: RelationPatch) -> tuple:
+def _edge_keys(patch: RelationPatch) -> set:
     if patch.operation == "restore_edge":
-        return tuple(patch.payload.get("key") or ())
+        return {tuple(key) for key in patch.payload.get("keys") or []}
     raw = patch.payload.get("edge") if patch.operation == "upsert_edge" else None
     if raw:
-        return (raw.get("source"), raw.get("target"), raw.get("type"))
-    return (patch.source, patch.target, patch.type)
+        return {(raw.get("source"), raw.get("target"), raw.get("type"))}
+    return {(patch.source, patch.target, patch.type)}
 
 
 def _node_id(patch: RelationPatch) -> str:

@@ -386,10 +386,10 @@ class MemoryRepository:
             changed_graph = True
 
         elif patch.operation == "restore_edge":
-            key = tuple(patch.payload.get("key") or ())
+            keys = {tuple(key) for key in patch.payload.get("keys") or []}
             edges = [
                 e for e in self.storage.load_jsonl(self._get_edges_path())
-                if (e.get("source"), e.get("target"), e.get("type")) != key
+                if (e.get("source"), e.get("target"), e.get("type")) not in keys
             ]
             _reinsert_rows(edges, patch.payload.get("rows") or [])
             self.storage.save_jsonl(self._get_edges_path(), edges)
