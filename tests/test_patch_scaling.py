@@ -127,7 +127,7 @@ def test_rollback_of_node_update_restores_exact_node(tmp_path):
     before = _read(repo._get_nodes_path())
     assert repo.update_node("fact:n9", {"summary": "changed", "status": "stale"})
     applied = [p for p in repo.get_patches() if p.operation == "update_node"][0]
-    assert applied.payload["_rollback"] == {"node_diff": {"id": "fact:n9", "rows": [{"index": 9, "row": before[9]}]}}
+    assert applied.payload["_rollback"] == {"node_diff": {"ids": ["fact:n9"], "rows": [{"index": 9, "row": before[9]}]}}
 
     assert RelationPatchStore(repo).rollback(applied.id)
     assert _read(repo._get_nodes_path()) == before

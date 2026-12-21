@@ -116,7 +116,8 @@ class RelationPatchStore:
 
     def _snapshot_before_apply(self, patch: RelationPatch) -> Dict[str, Any]:
         """Capture only the rows the patch can touch, never the whole graph."""
-        if patch.operation in _EDGE_DIFF_OPERATIONS:
+        compact = "changes" in (patch.payload or {})
+        if patch.operation in _EDGE_DIFF_OPERATIONS or (patch.operation == "replace_edges" and compact):
             keys = _edge_keys(patch)
             edges = self.repository.storage.load_jsonl(self.repository._get_edges_path())
             rows = [
@@ -125,11 +126,11 @@ class RelationPatchStore:
                 if (edge.get("source"), edge.get("target"), edge.get("type")) in keys
             ]
             return {"edge_diff": {"keys": [list(k) for k in sorted(keys)], "rows": rows}}
-        if patch.operation in _NODE_DIFF_OPERATIONS:
-            node_id = _node_id(patch)
+        if patch.operation in _NODE_DIFF_OPERATIONS or (patch.operation == "replace_nodes" and compact):
+            ids = _node_ids(patch)
             nodes = self.repository.storage.load_jsonl(self.repository._get_nodes_path())
-            rows = [{"index": idx, "row": node} for idx, node in enumerate(nodes) if node.get("id") == node_id]
-            return {"node_diff": {"id": node_id, "rows": rows}}
+            rows = [{"index": idx, "row": node} for idx, node in enumerate(nodes) if node.get("id") in ids]
+            return {"node_diff": {"ids": sorted(ids), "rows": rows}}
         if patch.operation == "replace_nodes":
             get_nodes = getattr(self.repository, "get_local_nodes", self.repository.get_nodes)
             return {
@@ -166,10 +167,12 @@ class RelationPatchStore:
             )
         elif "node_diff" in snapshot:
             diff = snapshot["node_diff"]
+            # "id" is the single-node form written by releases before multi-id diffs.
+            ids = diff.get("ids") or [diff["id"]]
             rollback_patch = self.repository._make_patch(
                 operation="restore_node",
-                target=diff["id"],
-                payload={"id": diff["id"], "rows": diff["rows"]},
+                target=ids[0] if len(ids) == 1 else "memory/nodes.jsonl",
+                payload={"ids": ids, "rows": diff["rows"]},
                 reason=f"rollback patch {patch.id}",
             )
         elif "nodes" in snapshot:
@@ -259,6 +262,7 @@ class RelationPatchStore:
         below the contract's min_create_protocol for this relation type.
         """
         self._validate_propose(patch)
+        _compact_replace(self.repository, patch)
         self._patches[patch.id] = patch
         self.repository.save_patch(patch)
         return patch.id
@@ -357,6 +361,8 @@ class RelationPatchStore:
 def _edge_keys(patch: RelationPatch) -> set:
     if patch.operation in ("restore_edge", "delete_edges"):
         return {tuple(key) for key in patch.payload.get("keys") or []}
+    if patch.operation == "replace_edges":
+        return {tuple(change["key"]) for change in patch.payload.get("changes") or []}
     if patch.operation == "upsert_edges":
         return {(e.get("source"), e.get("target"), e.get("type")) for e in patch.payload.get("edges") or []}
     raw = patch.payload.get("edge") if patch.operation == "upsert_edge" else None
@@ -365,11 +371,95 @@ def _edge_keys(patch: RelationPatch) -> set:
     return {(patch.source, patch.target, patch.type)}
 
 
-def _node_id(patch: RelationPatch) -> str:
+def _node_ids(patch: RelationPatch) -> set:
     if patch.operation == "restore_node":
-        return patch.payload.get("id", "")
+        return set(patch.payload.get("ids") or [patch.payload.get("id", "")])
+    if patch.operation == "replace_nodes":
+        return {change["key"] for change in patch.payload.get("changes") or []}
     if patch.operation == "upsert_node":
         raw = patch.payload.get("node")
         if raw:
-            return raw.get("id", "")
-    return patch.target
+            return {raw.get("id", "")}
+    return {patch.target}
+
+
+def _node_key(row: Dict[str, Any]) -> Any:
+    return row.get("id")
+
+
+def _edge_row_key(row: Dict[str, Any]) -> Any:
+    return [row.get("source"), row.get("target"), row.get("type")]
+
+
+def apply_keyed_changes(current: List[Dict[str, Any]], changes: List[Dict[str, Any]], keyfn) -> List[Dict[str, Any]]:
+    """Replace every row of each changed key at its first position; new keys go last."""
+    by_key = {_hashable(change["key"]): change["rows"] for change in changes}
+    out: List[Dict[str, Any]] = []
+    placed = set()
+    for row in current:
+        key = _hashable(keyfn(row))
+        if key in by_key:
+            if key not in placed:
+                out.extend(dict(r) for r in by_key[key])
+                placed.add(key)
+            continue
+        out.append(row)
+    for change in changes:
+        key = _hashable(change["key"])
+        if key not in placed:
+            out.extend(dict(r) for r in change["rows"])
+            placed.add(key)
+    return out
+
+
+def _hashable(key: Any) -> Any:
+    return tuple(key) if isinstance(key, list) else key
+
+
+def _keyed_changes(current: List[Dict[str, Any]], desired: List[Dict[str, Any]], keyfn) -> List[Dict[str, Any]]:
+    def grouped(rows):
+        groups: Dict[Any, List[Dict[str, Any]]] = {}
+        order: List[Any] = []
+        for row in rows:
+            key = _hashable(keyfn(row))
+            if key not in groups:
+                groups[key] = []
+                order.append((key, keyfn(row)))
+            groups[key].append(row)
+        return groups, order
+
+    cur_groups, cur_order = grouped(current)
+    new_groups, new_order = grouped(desired)
+    seen = set()
+    changes = []
+    for key, raw_key in new_order + cur_order:
+        if key in seen:
+            continue
+        seen.add(key)
+        if cur_groups.get(key) != new_groups.get(key):
+            changes.append({"key": raw_key, "rows": new_groups.get(key, [])})
+    return changes
+
+
+def _compact_replace(repository: Any, patch: RelationPatch) -> None:
+    """Store a replace_nodes/replace_edges patch as keyed changes when that reproduces the target exactly.
+
+    Callers hand over the whole desired file; persisting it (twice, pending +
+    applied) made every lifecycle transition grow patches.jsonl by O(graph).
+    """
+    if patch.operation == "replace_nodes" and "nodes" in patch.payload:
+        field, path, keyfn = "nodes", repository._get_nodes_path(), _node_key
+    elif patch.operation == "replace_edges" and "edges" in patch.payload:
+        field, path, keyfn = "edges", repository._get_edges_path(), _edge_row_key
+    else:
+        return
+    storage = getattr(repository, "storage", None)
+    if storage is None:
+        return
+    desired = [dict(row) for row in patch.payload[field]]
+    current = storage.load_jsonl(path)
+    changes = _keyed_changes(current, desired, keyfn)
+    if apply_keyed_changes(current, changes, keyfn) != desired:
+        return
+    patch.payload = {k: v for k, v in patch.payload.items() if k != field}
+    patch.payload["changes"] = changes

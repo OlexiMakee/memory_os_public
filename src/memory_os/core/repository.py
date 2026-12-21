@@ -344,7 +344,12 @@ class MemoryRepository:
             changed_graph = True
 
         elif patch.operation == "replace_nodes":
-            nodes = [dict(n) for n in patch.payload.get("nodes", [])]
+            if "changes" in patch.payload:
+                from memory_os.core.patch import apply_keyed_changes
+                current = self.storage.load_jsonl(self._get_nodes_path())
+                nodes = apply_keyed_changes(current, patch.payload["changes"], lambda row: row.get("id"))
+            else:
+                nodes = [dict(n) for n in patch.payload.get("nodes", [])]
             self.storage.save_jsonl(self._get_nodes_path(), nodes)
             changed_graph = True
 
@@ -416,7 +421,14 @@ class MemoryRepository:
             changed_graph = True
 
         elif patch.operation == "replace_edges":
-            edges = [dict(e) for e in patch.payload.get("edges", [])]
+            if "changes" in patch.payload:
+                from memory_os.core.patch import apply_keyed_changes
+                current = self.storage.load_jsonl(self._get_edges_path())
+                edges = apply_keyed_changes(
+                    current, patch.payload["changes"], lambda row: [row.get("source"), row.get("target"), row.get("type")]
+                )
+            else:
+                edges = [dict(e) for e in patch.payload.get("edges", [])]
             self.storage.save_jsonl(self._get_edges_path(), edges)
             changed_graph = True
 
@@ -451,8 +463,8 @@ class MemoryRepository:
             changed_graph = True
 
         elif patch.operation == "restore_node":
-            node_id = patch.payload.get("id")
-            nodes = [n for n in self.storage.load_jsonl(self._get_nodes_path()) if n.get("id") != node_id]
+            ids = set(patch.payload.get("ids") or [patch.payload.get("id")])
+            nodes = [n for n in self.storage.load_jsonl(self._get_nodes_path()) if n.get("id") not in ids]
             _reinsert_rows(nodes, patch.payload.get("rows") or [])
             self.storage.save_jsonl(self._get_nodes_path(), nodes)
             changed_graph = True
