@@ -1,10 +1,10 @@
 # Memory OS — Product Boundary & Open-Core Architecture
 
-This document defines the strict boundary between the **Public Core (MIT)**, **Commercial Pro/Team**, and **Archived/Out-of-Scope** modules. Every public release MUST pass `memory_os release-check --target public`, including the automated Clean-Room gate.
+This document defines the strict boundary between the **Public Core (MIT)**, **Future Commercial** offerings, and **Archived/Out-of-Scope** modules. Every public release MUST pass `memory_os release-check --target public`, including the automated Clean-Room gate.
 
 ---
 
-## 1. Public Core (`MIT` — `pip install memory-os`)
+## 1. Public Core (`MIT` — `pip install "git+https://github.com/OlexiMakee/memory_os_public.git"`)
 
 Target: Single developer, local-first, zero mandatory external dependencies, 60-second setup.
 
@@ -16,22 +16,19 @@ Target: Single developer, local-first, zero mandatory external dependencies, 60-
 | **Memory Hygiene** | `triage`, `approve`, `review`, `prune`, `transition`, `compact` | `toolkit/{lifecycle_cli,compaction_runner,memory_validator}.py` |
 | **Verification Control Plane** | `spec`, `context`, `evidence`, `review-pack`, `security` (default profile), `doctor`, `release-check` | `core/{context_pack,evidence,security_scan,release_check}.py`, `toolkit/{spec_workflow,review_pack,doctor}.py` |
 | **Codebase & Agent Interop** | `codebase`, `graph-map`, `mcp` (`stdio`), `mcp-install` | `adapters/mcp_adapter.py`, `memory_graph/`, `toolkit/graph_mapper.py` |
+| **CI Verification Gate** | GitHub Action (`action.yml`): evidence gate, SARIF 2.1.0 export, PR verification comment, blast-radius check | `action.yml`, `core/{evidence,security_scan}.py` |
+| **Local Web Graph UI** | `ui` | `ui/{server,data_provider}.py` |
 | **Licensing Hook (Core-safe)** | `license status/activate/verify` | `core/licensing.py` (provider-agnostic, stdlib-only) |
 
 ---
 
-## 2. Commercial Tier (`Memory OS Pro` / `Team` — Private)
+## 2. Future Commercial Tier (`Memory OS Pro` / `Team` — not yet built)
 
-Target: Teams and power-users requiring automated CI enforcement, visual triage, and cross-machine/team sync.
+Everything shipped in this repository is MIT and free, including the GitHub Action and the local Web Graph UI. Paid tiers, if built, cover only hosted or team-scale services that do not exist in this codebase:
 
-1. **MVP 1 — CI/PR Verification Gate Pack (`B2`):**
-   * GitHub Action (`action.yml`) + automated PR review comment (`evidence verify` + `review-pack` + `security scan --format sarif` uploaded to GitHub Security).
-   * Merge-blocking enforcement when AI-generated PRs lack deterministic command evidence.
-   * Multi-repo policy profiles & audit trail.
-2. **Pro Solo & Team Expansion (Post-MVP):**
-   * Local Web Graph & Visual Triage UI (`ui/{server,data_provider}.py`).
-   * Encrypted cross-machine sync & Hosted Remote MCP (HTTP/SSE + RBAC + JSONL conflict resolver).
-   * Optional Pro connectors (`linear_sync`, `notion_sync`, `obsidian_exporter`).
+* Encrypted cross-machine sync & Hosted Remote MCP (HTTP/SSE + RBAC + JSONL conflict resolver).
+* Multi-repo policy profiles & centralized audit trail.
+* Optional Pro connectors (`linear_sync`, `notion_sync`, `obsidian_exporter`).
 
 ---
 

@@ -36,9 +36,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/memory-os/memory-os"
-Repository = "https://github.com/memory-os/memory-os"
-Issues = "https://github.com/memory-os/memory-os/issues"
+Homepage = "https://github.com/OlexiMakee/memory_os_public"
+Repository = "https://github.com/OlexiMakee/memory_os_public"
+Issues = "https://github.com/OlexiMakee/memory_os_public/issues"
 
 [project.scripts]
 memory_os = "memory_os.cli:main"
