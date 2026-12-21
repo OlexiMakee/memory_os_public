@@ -592,6 +592,18 @@ class DomainAdapterRegistry:
         return list(self._adapters.values())
 
 
+def _merge_keeping_freshness(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
+    """Re-indexing an unchanged file must not touch freshness, or every run rewrites every node."""
+    merged = {**existing, **incoming}
+    if "freshness" in existing:
+        unchanged = {k: v for k, v in merged.items() if k != "freshness"} == {
+            k: v for k, v in existing.items() if k != "freshness"
+        }
+        if unchanged:
+            merged["freshness"] = existing["freshness"]
+    return merged
+
+
 class DomainAdapterIngestor:
     """Applies deterministic domain-adapter output through RelationPatchStore."""
 
@@ -703,14 +715,20 @@ class DomainAdapterIngestor:
         operations_applied = 0
         storage_patches_applied = 0
         if patches and not dry_run:
+            # Raw rows, not model round-trips: re-serializing would add default
+            # fields to every untouched line and make each re-index a full diff.
+            storage = self.repository.storage
             nodes = {
-                node.id: node.to_dict()
-                for node in self.repository.get_local_nodes()
+                node["id"]: node
+                for node in storage.load_jsonl(self.repository._get_nodes_path())
+                if node.get("id")
             }
             edges = {
-                (edge.source, edge.target, edge.type): edge.to_dict()
-                for edge in self.repository.get_edges()
+                (edge.get("source"), edge.get("target"), edge.get("type")): edge
+                for edge in storage.load_jsonl(self.repository._get_edges_path())
             }
+            baseline_nodes = {nid: dict(node) for nid, node in nodes.items()}
+            baseline_edges = {key: dict(edge) for key, edge in edges.items()}
             for patch in patches:
                 if patch.operation == "upsert_node":
                     raw = dict(patch.payload.get("node") or {})
@@ -728,7 +746,7 @@ class DomainAdapterIngestor:
                             "tags": patch.payload.get("tags", []),
                             "confidence": patch.confidence,
                         }
-                    nodes[raw["id"]] = {**nodes.get(raw["id"], {}), **raw}
+                    nodes[raw["id"]] = _merge_keeping_freshness(nodes.get(raw["id"], {}), raw)
                 elif patch.operation == "upsert_edge":
                     raw = dict(patch.payload.get("edge") or {})
                     if not raw:
@@ -747,40 +765,42 @@ class DomainAdapterIngestor:
                     key = (raw["source"], raw["target"], raw["type"])
                     edges[key] = {**edges.get(key, {}), **raw}
 
-            store = RelationPatchStore(self.repository)
-            replacements = [
-                RelationPatch(
-                    operation="replace_nodes",
-                    source="",
-                    target="memory/nodes.jsonl",
-                    type="file",
-                    domain="codebase",
-                    confidence=1.0,
-                    evidence=[source_root.relative_to(project_root).as_posix()],
-                    reason="Bulk codebase source index",
-                    created_by_protocol=protocol_level,
-                    required_verification_protocol=protocol_level,
-                    payload={"nodes": list(nodes.values())},
-                ),
-                RelationPatch(
-                    operation="replace_edges",
-                    source="",
-                    target="memory/edges.jsonl",
-                    type="contains",
-                    domain="codebase",
-                    confidence=1.0,
-                    evidence=[source_root.relative_to(project_root).as_posix()],
-                    reason="Bulk codebase source index",
-                    created_by_protocol=protocol_level,
-                    required_verification_protocol=protocol_level,
-                    payload={"edges": list(edges.values())},
-                ),
-            ]
-            replacement_ids = [store.propose(patch) for patch in replacements]
-            if not store.apply_many(replacement_ids):
-                raise RuntimeError("failed to apply bulk codebase index")
             operations_applied = operations_planned
-            storage_patches_applied = len(replacement_ids)
+            # A re-index of unchanged files must be a no-op: no patch, no snapshot, no rewrite.
+            if nodes != baseline_nodes or edges != baseline_edges:
+                store = RelationPatchStore(self.repository)
+                replacements = [
+                    RelationPatch(
+                        operation="replace_nodes",
+                        source="",
+                        target="memory/nodes.jsonl",
+                        type="file",
+                        domain="codebase",
+                        confidence=1.0,
+                        evidence=[source_root.relative_to(project_root).as_posix()],
+                        reason="Bulk codebase source index",
+                        created_by_protocol=protocol_level,
+                        required_verification_protocol=protocol_level,
+                        payload={"nodes": list(nodes.values())},
+                    ),
+                    RelationPatch(
+                        operation="replace_edges",
+                        source="",
+                        target="memory/edges.jsonl",
+                        type="contains",
+                        domain="codebase",
+                        confidence=1.0,
+                        evidence=[source_root.relative_to(project_root).as_posix()],
+                        reason="Bulk codebase source index",
+                        created_by_protocol=protocol_level,
+                        required_verification_protocol=protocol_level,
+                        payload={"edges": list(edges.values())},
+                    ),
+                ]
+                replacement_ids = [store.propose(patch) for patch in replacements]
+                if not store.apply_many(replacement_ids):
+                    raise RuntimeError("failed to apply bulk codebase index")
+                storage_patches_applied = len(replacement_ids)
 
         return {
             "source_root": source_root.relative_to(project_root).as_posix(),
