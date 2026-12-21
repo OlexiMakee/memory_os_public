@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import json
 import math
+import uuid
 from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 import re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from functools import lru_cache
+from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.logger import get_logger
@@ -132,6 +134,28 @@ def _is_low_value_inventory_cooccurrence(
     return source_role in _LOW_VALUE_INVENTORY_ROLES and target_role in _LOW_VALUE_INVENTORY_ROLES
 
 
+_CODE_INVENTORY_PREFIXES = ("file:", "function:", "class:", "module:")
+_EVIDENCE_LINE_SUFFIX = re.compile(r"(#.*|:\d+(-\d+)?)$")
+
+
+def _is_code_inventory(node: dict) -> bool:
+    return str(node.get("id", "")).startswith(_CODE_INVENTORY_PREFIXES)
+
+
+def _evidence_paths(node: dict) -> Set[str]:
+    return {_EVIDENCE_LINE_SUFFIX.sub("", str(ev)).strip().lstrip("./") for ev in node.get("evidence") or [] if ev}
+
+
+def _is_unanchored_code_link(edge: MemoryEdge, nodes_by_id: Dict[str, dict]) -> bool:
+    """Knowledge node <-> code inventory node with no shared evidence file: co-occurrence noise."""
+    source, target = nodes_by_id.get(edge.source), nodes_by_id.get(edge.target)
+    if not source or not target:
+        return False
+    if _is_code_inventory(source) == _is_code_inventory(target):
+        return False
+    return not (_evidence_paths(source) & _evidence_paths(target))
+
+
 def _tokenize(text: str) -> List[str]:
     """Lowercase words ≥4 chars, minus stopwords. Shared by all Stage-0 methods."""
     words = re.findall(r"[a-zа-яіїєёa-z]{4,}", text.lower())
@@ -158,22 +182,28 @@ class _BM25:
             self.tf.append(dict(freq))
             for tok in freq:
                 self.df[tok] += 1
+        self._idf = {tok: self._compute_idf(df) for tok, df in self.df.items()}
+        self._norm = [
+            self.k1 * (1 - self.b + self.b * len(doc) / self.avgdl) if self.avgdl else self.k1
+            for doc in corpus
+        ]
+
+    def _compute_idf(self, df: int) -> float:
+        return math.log((self.N - df + 0.5) / (df + 0.5) + 1)
 
     def idf(self, tok: str) -> float:
-        df = self.df.get(tok, 0)
-        return math.log((self.N - df + 0.5) / (df + 0.5) + 1)
+        cached = self._idf.get(tok)
+        return cached if cached is not None else self._compute_idf(0)
 
     def score(self, doc_idx: int, query_tokens: List[str]) -> float:
         tf_d = self.tf[doc_idx]
-        dl = sum(tf_d.values())
+        norm = self._norm[doc_idx]
         s = 0.0
         for tok in query_tokens:
-            if tok not in tf_d:
+            f = tf_d.get(tok)
+            if f is None:
                 continue
-            f = tf_d[tok]
-            s += self.idf(tok) * f * (self.k1 + 1) / (
-                f + self.k1 * (1 - self.b + self.b * dl / self.avgdl)
-            )
+            s += self._idf[tok] * f * (self.k1 + 1) / (f + norm)
         return s
 
 
@@ -257,6 +287,7 @@ def infer_bm25(
     existing_pairs: Set[Tuple[str, str]],
     top_k: int = 5,
     min_score: float = 1.5,
+    focus_ids: Optional[Set[str]] = None,
 ) -> List[MemoryEdge]:
     """
     BM25 text similarity via inverted index.
@@ -271,10 +302,16 @@ def infer_bm25(
     tokenized = [_tokenize(n.get("summary", "")) for n in nodes]
     bm25 = _BM25(tokenized)
     inv  = _build_inverted(tokenized)
+    focus_idxs = {i for i, n in enumerate(nodes) if n["id"] in focus_ids} if focus_ids else set()
 
     best: Dict[Tuple[str, str], Tuple[float, MemoryEdge]] = {}
 
     for i, node_a in enumerate(nodes):
+        # Scoped runs rank only from the focus side (the focus node's own top_k),
+        # keeping cost O(k*N); a full run also adds edges where the focus node
+        # lands in another node's top_k.
+        if focus_idxs and i not in focus_idxs:
+            continue
         qtoks = tokenized[i]
         if not qtoks:
             continue
@@ -321,6 +358,7 @@ def infer_bm25(
 def infer_structural(
     nodes: List[dict],
     existing_pairs: Set[Tuple[str, str]],
+    focus_ids: Optional[Set[str]] = None,
 ) -> List[MemoryEdge]:
     """
     ID-hierarchy edges: if B's ID segments are a strict prefix of A's ID segments,
@@ -331,26 +369,25 @@ def infer_structural(
 
     parts_map = {n["id"]: sep.split(n["id"]) for n in nodes}
 
-    for node_a in nodes:
+    for node_a, node_b in _scored_pairs(nodes, focus_ids):
+        if node_a["id"] == node_b["id"]:
+            continue
         pa = parts_map[node_a["id"]]
-        for node_b in nodes:
-            if node_a["id"] == node_b["id"]:
+        pb = parts_map[node_b["id"]]
+        # B contains A: B's parts are a strict proper prefix of A's parts
+        if len(pb) < len(pa) and pa[: len(pb)] == pb:
+            src, tgt = node_b["id"], node_a["id"]
+            if (src, tgt) in existing_pairs:
                 continue
-            pb = parts_map[node_b["id"]]
-            # B contains A: B's parts are a strict proper prefix of A's parts
-            if len(pb) < len(pa) and pa[: len(pb)] == pb:
-                src, tgt = node_b["id"], node_a["id"]
-                if (src, tgt) in existing_pairs:
-                    continue
-                edges.append(MemoryEdge(
-                    source=src,
-                    target=tgt,
-                    type="contains",
-                    confidence=1.0,
-                    reason="structural:id-hierarchy",
-                    origin="INFERRED",
-                ))
-                existing_pairs.add((src, tgt))
+            edges.append(MemoryEdge(
+                source=src,
+                target=tgt,
+                type="contains",
+                confidence=1.0,
+                reason="structural:id-hierarchy",
+                origin="INFERRED",
+            ))
+            existing_pairs.add((src, tgt))
 
     return edges
 
@@ -359,6 +396,7 @@ def infer_tags(
     nodes: List[dict],
     existing_pairs: Set[Tuple[str, str]],
     min_shared: int = 2,
+    focus_ids: Optional[Set[str]] = None,
 ) -> List[MemoryEdge]:
     """
     Tag co-occurrence: nodes sharing ≥min_shared tags are topically related.
@@ -380,6 +418,8 @@ def infer_tags(
         if not ta:
             continue
         for node_b in nodes[i + 1 :]:
+            if focus_ids and node_a["id"] not in focus_ids and node_b["id"] not in focus_ids:
+                continue
             tb = tag_map[node_b["id"]]
             shared = ta & tb
             if len(shared) < min_shared:
@@ -684,7 +724,8 @@ def infer_llm(
 # Legacy text-matching (kept for --method text backward compatibility)
 # ---------------------------------------------------------------------------
 
-def _id_keywords(node_id: str) -> Set[str]:
+@lru_cache(maxsize=None)
+def _id_keywords(node_id: str) -> FrozenSet[str]:
     parts = re.split(r"[._\-/]", node_id.lower())
     skip = {
         "notion", "page", "home", "entry", "database", "status", "verified", "fact",
@@ -693,7 +734,18 @@ def _id_keywords(node_id: str) -> Set[str]:
         "core", "info", "data", "list", "item", "type", "work", "note",
         "tips", "docs", "tech", "prod", "mark",
     }
-    return {p for p in parts if len(p) >= 5 and p not in skip}
+    return frozenset(p for p in parts if len(p) >= 5 and p not in skip)
+
+
+_KEYWORD_PATTERNS: Dict[str, "re.Pattern[str]"] = {}
+
+
+def _keyword_pattern(kw: str) -> "re.Pattern[str]":
+    # Explicit cache: graphs have thousands of keywords, far past re's internal 512-entry cache.
+    pattern = _KEYWORD_PATTERNS.get(kw)
+    if pattern is None:
+        pattern = _KEYWORD_PATTERNS[kw] = re.compile(rf"\b{re.escape(kw)}\b")
+    return pattern
 
 
 def _text_score(node_a: dict, node_b: dict) -> float:
@@ -701,38 +753,53 @@ def _text_score(node_a: dict, node_b: dict) -> float:
     if not id_kw_b:
         return 0.0
     summary_a = node_a["summary"].lower()
-    hits = sum(
-        1 for kw in id_kw_b
-        if re.search(rf"\b{re.escape(kw)}\b", summary_a)
-    )
+    hits = sum(1 for kw in id_kw_b if _keyword_pattern(kw).search(summary_a))
     return hits / len(id_kw_b)
+
+
+def _scored_pairs(nodes: List[dict], focus_ids: Optional[Set[str]]):
+    if not focus_ids:
+        for a in nodes:
+            for b in nodes:
+                yield a, b
+        return
+    for a in nodes:
+        if a["id"] in focus_ids:
+            for b in nodes:
+                yield a, b
+        else:
+            for b in nodes:
+                if b["id"] in focus_ids:
+                    yield a, b
 
 
 def infer_text(
     nodes: List[dict],
     existing_pairs: Set[Tuple[str, str]],
     min_score: float = 0.3,
+    focus_ids: Optional[Set[str]] = None,
 ) -> List[MemoryEdge]:
-    """Legacy text/ID keyword matching. Kept for --method text compatibility."""
+    """Legacy text/ID keyword matching. Kept for --method text compatibility.
+
+    With focus_ids only pairs touching those nodes are scored: O(k*N).
+    """
     candidates: List[MemoryEdge] = []
-    for a in nodes:
-        for b in nodes:
-            if a["id"] == b["id"]:
-                continue
-            if (a["id"], b["id"]) in existing_pairs:
-                continue
-            score = _text_score(a, b)
-            if score >= min_score:
-                if _is_low_value_inventory_cooccurrence("depends_on", a, b, "text-match"):
-                    continue
-                candidates.append(MemoryEdge(
-                    source=a["id"],
-                    target=b["id"],
-                    type="depends_on",
-                    confidence=round(score, 2),
-                    reason="text-match",
-                    origin="INFERRED",
-                ))
+    for a, b in _scored_pairs(nodes, focus_ids):
+        if a["id"] == b["id"] or (a["id"], b["id"]) in existing_pairs:
+            continue
+        score = _text_score(a, b)
+        if score < min_score:
+            continue
+        if _is_low_value_inventory_cooccurrence("depends_on", a, b, "text-match"):
+            continue
+        candidates.append(MemoryEdge(
+            source=a["id"],
+            target=b["id"],
+            type="depends_on",
+            confidence=round(score, 2),
+            reason="text-match",
+            origin="INFERRED",
+        ))
     seen: Dict[Tuple[str, str], MemoryEdge] = {}
     for e in candidates:
         key = tuple(sorted([e.source, e.target]))
@@ -775,16 +842,32 @@ class LinkInferrer:
                         pairs.add((e["source"], e["target"]))
         return pairs
 
-    def _write_edges(self, edges: List[MemoryEdge], existing_pairs: Set[Tuple[str, str]]) -> int:
-        written = 0
+    def _write_edges(
+        self,
+        edges: List[MemoryEdge],
+        existing_pairs: Set[Tuple[str, str]],
+        run_id: str,
+        method: str = "",
+    ) -> int:
+        """All-or-nothing: one patch, one atomic edges.jsonl rewrite, tagged with run_id."""
+        batch: List[MemoryEdge] = []
         for e in edges:
-            if (e.source, e.target) not in existing_pairs:
-                if not e.origin:
-                    e.origin = "INFERRED"
-                self.repository.upsert_edge_with_protocol(e, protocol_level=_edge_protocol_level(e.type))
-                existing_pairs.add((e.source, e.target))
-                written += 1
-        return written
+            if (e.source, e.target) in existing_pairs:
+                continue
+            if not e.origin:
+                e.origin = "INFERRED"
+            batch.append(e)
+            existing_pairs.add((e.source, e.target))
+        if not batch:
+            return 0
+        protocol_level = max(_edge_protocol_level(e.type) for e in batch)
+        patch_id = self.repository.upsert_edges_batch(
+            batch,
+            run_id=run_id,
+            protocol_level=protocol_level,
+            reason=f"link-infer {method} run {run_id}: {len(batch)} edges",
+        )
+        return len(batch) if patch_id else 0
 
     def run(
         self,
@@ -796,6 +879,8 @@ class LinkInferrer:
         model: Optional[str] = None,
         batch_size: int = 60,
         exclude_types: Optional[Set[str]] = None,
+        focus_nodes: Optional[List[str]] = None,
+        keep_code_links: bool = False,
     ) -> int:
         # resource_mode: CLI flag > config value > default "normal"
         rmode = resource_mode or self.config.resource_mode
@@ -804,6 +889,12 @@ class LinkInferrer:
         if not nodes:
             print("No nodes found in memory/nodes.jsonl")
             return 1
+
+        focus_ids: Set[str] = set(focus_nodes or [])
+        unknown = sorted(focus_ids - {n["id"] for n in nodes})
+        if unknown:
+            print(f"Unknown node id(s) for --node: {', '.join(unknown)}")
+            return 2
 
         # Filter before any processing
         before = len(nodes)
@@ -817,6 +908,8 @@ class LinkInferrer:
         existing_pairs = self._load_existing_pairs()
         committed_pairs = set(existing_pairs)
         print(f"Loaded {len(nodes)} nodes, {len(existing_pairs)} existing edges.")
+        if focus_ids:
+            print(f"Scoped to {len(focus_ids)} node(s): only edges incident to them are proposed.")
 
         all_candidates: List[MemoryEdge] = []
 
@@ -825,19 +918,19 @@ class LinkInferrer:
             # Stage 0: algorithmic — always runs, zero cost
             print("Stage 0: algorithmic inference (BM25, structural, tags, temporal)...")
 
-            bm25_edges = infer_bm25(nodes, set(existing_pairs))
+            bm25_edges = infer_bm25(nodes, set(existing_pairs), focus_ids=focus_ids)
             print(f"  BM25:       {len(bm25_edges):4d} candidates")
             all_candidates.extend(bm25_edges)
             for e in bm25_edges:
                 existing_pairs.add((e.source, e.target))
 
-            struct_edges = infer_structural(nodes, set(existing_pairs))
+            struct_edges = infer_structural(nodes, set(existing_pairs), focus_ids=focus_ids)
             print(f"  Structural: {len(struct_edges):4d} candidates")
             all_candidates.extend(struct_edges)
             for e in struct_edges:
                 existing_pairs.add((e.source, e.target))
 
-            tag_edges = infer_tags(nodes, set(existing_pairs))
+            tag_edges = infer_tags(nodes, set(existing_pairs), focus_ids=focus_ids)
             print(f"  Tags:       {len(tag_edges):4d} candidates")
             all_candidates.extend(tag_edges)
             for e in tag_edges:
@@ -873,6 +966,8 @@ class LinkInferrer:
                     linked_ids.add(s)
                     linked_ids.add(t)
                 unlinked = [n for n in nodes if n["id"] not in linked_ids]
+                if focus_ids:
+                    unlinked = [n for n in unlinked if n["id"] in focus_ids]
                 if unlinked and provider:
                     print(f"  Stage 3 LLM: {len(unlinked)} unlinked nodes...")
                     llm_edges = infer_llm(
@@ -884,20 +979,11 @@ class LinkInferrer:
 
         # ── Legacy: text ─────────────────────────────────────────────────────
         elif method == "text":
+            # Scores are pure functions of the pair, so a second pass can never find new edges.
             print("Running text matching (legacy)...")
-            pass_num = 1
-            while True:
-                text_edges = infer_text(nodes, existing_pairs, min_score=min_score)
-                if not text_edges:
-                    if pass_num == 1:
-                        print("  → 0 candidate edges")
-                    break
-                print(f"  → Pass {pass_num}: {len(text_edges)} candidate edges")
-                all_candidates.extend(text_edges)
-                for e in text_edges:
-                    existing_pairs.add((e.source, e.target))
-                    existing_pairs.add((e.target, e.source))
-                pass_num += 1
+            text_edges = infer_text(nodes, existing_pairs, min_score=min_score, focus_ids=focus_ids)
+            print(f"  → {len(text_edges)} candidate edges")
+            all_candidates.extend(text_edges)
 
         # ── Legacy: llm ──────────────────────────────────────────────────────
         elif method == "llm":
@@ -912,19 +998,12 @@ class LinkInferrer:
         # ── Legacy: both ─────────────────────────────────────────────────────
         elif method == "both":
             print("Running text matching...")
-            pass_num = 1
-            while True:
-                text_edges = infer_text(nodes, existing_pairs, min_score=min_score)
-                if not text_edges:
-                    if pass_num == 1:
-                        print("  → 0 candidate edges from text")
-                    break
-                print(f"  → Pass {pass_num}: {len(text_edges)} candidate edges from text")
-                all_candidates.extend(text_edges)
-                for e in text_edges:
-                    existing_pairs.add((e.source, e.target))
-                    existing_pairs.add((e.target, e.source))
-                pass_num += 1
+            text_edges = infer_text(nodes, existing_pairs, min_score=min_score, focus_ids=focus_ids)
+            print(f"  → {len(text_edges)} candidate edges from text")
+            all_candidates.extend(text_edges)
+            for e in text_edges:
+                existing_pairs.add((e.source, e.target))
+                existing_pairs.add((e.target, e.source))
 
             text_connected: Set[str] = set()
             for e in all_candidates:
@@ -935,6 +1014,8 @@ class LinkInferrer:
                 text_connected.add(t)
             unlinked = [n for n in nodes if n["id"] not in text_connected]
             llm_nodes = unlinked if unlinked else nodes
+            if focus_ids:
+                llm_nodes = [n for n in llm_nodes if n["id"] in focus_ids]
             print(f"Running LLM inference on {len(llm_nodes)} under-connected nodes...")
             llm_edges = infer_llm(
                 llm_nodes, existing_pairs,
@@ -951,6 +1032,16 @@ class LinkInferrer:
                 seen[key] = e
 
         uncapped_new_edges = [e for e in seen.values() if (e.source, e.target) not in committed_pairs]
+        if focus_ids:
+            uncapped_new_edges = [e for e in uncapped_new_edges if e.source in focus_ids or e.target in focus_ids]
+        if method == "cascade" and not keep_code_links:
+            nodes_by_id = {n["id"]: n for n in nodes}
+            before_noise = len(uncapped_new_edges)
+            uncapped_new_edges = [e for e in uncapped_new_edges if not _is_unanchored_code_link(e, nodes_by_id)]
+            if before_noise != len(uncapped_new_edges):
+                print(f"Skipped {before_noise - len(uncapped_new_edges)} knowledge<->code candidate(s) "
+                      "without shared evidence (--keep-code-links to include).")
+        uncapped_new_edges.sort(key=lambda e: (e.source, e.target, e.type))
         new_edges = _limit_edges_by_degree(uncapped_new_edges, _MAX_NEW_EDGES_PER_NODE)
         print(f"\nNew unique edges proposed: {len(new_edges)}")
         if len(new_edges) < len(uncapped_new_edges):
@@ -969,6 +1060,7 @@ class LinkInferrer:
                 print(f"  ... {remaining} more edge(s) omitted from dry-run output")
             return 0
 
-        written = self._write_edges(new_edges, committed_pairs)
-        print(f"Written {written} new edges to {self.edges_path}")
+        run_id = f"link-infer-{uuid.uuid4().hex[:12]}"
+        written = self._write_edges(new_edges, committed_pairs, run_id=run_id, method=method)
+        print(f"Written {written} new edges to {self.edges_path} (run_id={run_id})")
         return 0

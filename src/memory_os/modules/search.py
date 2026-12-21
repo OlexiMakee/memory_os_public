@@ -579,6 +579,10 @@ class MemorySearcher:
         elif patch.operation == "replace_edges":
             self.repository.sync_graph_edges()
             return
+        elif patch.operation == "upsert_edges":
+            for edge in patch.payload.get("edges") or []:
+                db.insert_graph_edge(edge.get("source"), edge.get("target"), edge.get("type"))
+            return
         elif patch.operation == "restore_edge":
             self.repository.sync_graph_edges()
             return

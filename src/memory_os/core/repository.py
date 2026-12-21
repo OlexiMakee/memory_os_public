@@ -193,6 +193,32 @@ class MemoryRepository:
         patch_id = store.propose(patch)
         store.apply(patch_id, events=events)
 
+    def upsert_edges_batch(
+        self,
+        edges: List[Dict[str, Any] | MemoryEdge],
+        run_id: str,
+        protocol_level: int,
+        reason: str = "",
+        events: Optional[List[Dict[str, Any]]] = None,
+    ) -> Optional[str]:
+        """Write many edges as one patch and one atomic edges.jsonl rewrite."""
+        from memory_os.core.patch import RelationPatchStore
+        raws = [e.to_dict() if isinstance(e, MemoryEdge) else dict(e) for e in edges]
+        if not raws:
+            return None
+        patch = self._make_patch(
+            operation="upsert_edges",
+            target="memory/edges.jsonl",
+            patch_type="edges_batch",
+            payload={"edges": raws, "run_id": run_id},
+            reason=reason or f"edge batch {run_id} ({len(raws)} edges)",
+            created_by_protocol=protocol_level,
+            required_verification_protocol=protocol_level,
+        )
+        store = RelationPatchStore(self)
+        patch_id = store.propose(patch)
+        return patch_id if store.apply(patch_id, events=events) else None
+
     def _edge_protocols(self, edge_type: str, protocol_level: Optional[int]) -> tuple[int, int]:
         if protocol_level is not None:
             return protocol_level, protocol_level
@@ -347,6 +373,24 @@ class MemoryRepository:
                 self.storage.save_jsonl(self._get_edges_path(), edges)
             else:
                 self.storage.append_jsonl(self._get_edges_path(), raw)
+            changed_graph = True
+
+        elif patch.operation == "upsert_edges":
+            edges = self.storage.load_jsonl(self._get_edges_path())
+            index_by_key = {
+                (e.get("source"), e.get("target"), e.get("type")): idx for idx, e in reversed(list(enumerate(edges)))
+            }
+            for raw in patch.payload.get("edges") or []:
+                key = (raw.get("source"), raw.get("target"), raw.get("type"))
+                if key in index_by_key:
+                    merged = dict(edges[index_by_key[key]])
+                    merged.update(raw)
+                    edges[index_by_key[key]] = merged
+                else:
+                    index_by_key[key] = len(edges)
+                    edges.append(dict(raw))
+            # One atomic rewrite: a run either lands completely or not at all.
+            self.storage.save_jsonl(self._get_edges_path(), edges)
             changed_graph = True
 
         elif patch.operation == "delete_edge_soft":

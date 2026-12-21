@@ -1,4 +1,5 @@
 import json
+import os
 import hashlib
 from pathlib import Path
 from typing import List, Dict, Any, Iterator
@@ -62,9 +63,12 @@ class FileSystemMemoryStorage(IMemoryStorage):
     def save_jsonl(self, filepath: Path, items: List[Dict[str, Any]]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
-            with open(filepath, "w", encoding="utf-8") as f:
+            # Temp file + rename so a killed writer never leaves a truncated canonical file.
+            tmp_path = filepath.with_name(f".{filepath.name}.{os.getpid()}.tmp")
+            with open(tmp_path, "w", encoding="utf-8") as f:
                 for item in items:
                     f.write(json.dumps(item) + "\n")
+            os.replace(tmp_path, filepath)
 
     def append_jsonl(self, filepath: Path, item: Dict[str, Any]) -> None:
         with self._locked(filepath, "ex"):

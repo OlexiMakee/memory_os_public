@@ -733,6 +733,19 @@ def build_parser() -> argparse.ArgumentParser:
         default="",
         help="Comma-separated node types to skip during edge discovery (e.g. 'chat_history,draft').",
     )
+    link_infer_parser.add_argument(
+        "--node",
+        action="append",
+        default=[],
+        dest="nodes",
+        metavar="NODE_ID",
+        help="Repeatable. Only propose edges incident to these node ids (O(k*N) for --method text).",
+    )
+    link_infer_parser.add_argument(
+        "--keep-code-links",
+        action="store_true",
+        help="Cascade: keep knowledge<->code-inventory (file:/function:/class:/module:) candidates that share no evidence file.",
+    )
     link_infer_parser.set_defaults(func=cmd_link_infer)
 
     pipeline_parser = subparsers.add_parser(
