@@ -74,6 +74,20 @@ def cmd_graph(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             print(f"Error: {result['error']}", file=sys.stderr)
         return 0 if result["found"] else 1
 
+    if action == "dedupe":
+        from memory_os.core.repository import MemoryRepository
+        from memory_os.core.storage import FileSystemMemoryStorage
+        from memory_os.toolkit.graph_dedupe import dedupe_graph
+
+        result = dedupe_graph(MemoryRepository(FileSystemMemoryStorage(), config), dry_run=args.dry_run)
+        if as_json:
+            print(json.dumps(result, indent=2))
+        else:
+            verb = "would remove" if args.dry_run else "removed"
+            print(f"{verb} {result['duplicate_nodes_removed']} duplicate node row(s), "
+                  f"{result['duplicate_edges_removed']} duplicate edge row(s)")
+        return 0
+
     if action == "path":
         result = shortest_path(
             config,

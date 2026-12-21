@@ -104,8 +104,10 @@ class FileSystemMemoryStorage(IMemoryStorage):
     def save_json(self, filepath: Path, item: dict[str, Any]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
-            with open(filepath, "w", encoding="utf-8") as f:
+            tmp_path = filepath.with_name(f".{filepath.name}.{os.getpid()}.tmp")
+            with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(item, f, indent=2)
+            os.replace(tmp_path, filepath)
 
     def read_lines(self, filepath: Path) -> list[str]:
         with self._locked(filepath, "sh"):

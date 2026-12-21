@@ -240,6 +240,7 @@ class MemoryValidator:
         valid_types = VALID_NODE_TYPES
         valid_statuses = {"draft", "observed", "verified", "stale", "superseded"}
         valid_trusts = {"verified", "unverified", "extracted", "inferred"}
+        first_line_by_id: dict[str, int] = {}
 
         for line_num, line in enumerate(self.storage.read_lines(nodes_file), 1):
             line = line.strip()
@@ -264,7 +265,14 @@ class MemoryValidator:
 
             if not isinstance(node["id"], str):
                 errors.append(f"nodes.jsonl:L{line_num} 'id' must be a string")
+            elif node["id"] in first_line_by_id:
+                # Typical after a merge=union git merge where both branches edited one node.
+                errors.append(
+                    f"nodes.jsonl:L{line_num} duplicate id '{node['id']}' (first at L{first_line_by_id[node['id']]}); "
+                    "run 'memory_os graph dedupe'"
+                )
             else:
+                first_line_by_id[node["id"]] = line_num
                 try:
                     validate_safe_node_id(node["id"])
                 except ValueError as exc:
@@ -320,6 +328,7 @@ class MemoryValidator:
                     continue
 
         valid_types = VALID_EDGE_TYPES
+        first_line_by_key: dict[tuple, int] = {}
 
         for line_num, line in enumerate(self.storage.read_lines(edges_file), 1):
             line = line.strip()
@@ -340,6 +349,15 @@ class MemoryValidator:
 
             if not edge_ok:
                 continue
+
+            key = (edge["source"], edge["target"], edge["type"])
+            if key in first_line_by_key:
+                errors.append(
+                    f"edges.jsonl:L{line_num} duplicate edge {key[0]} --{key[2]}--> {key[1]} "
+                    f"(first at L{first_line_by_key[key]}); run 'memory_os graph dedupe'"
+                )
+            else:
+                first_line_by_key[key] = line_num
 
             if edge["type"] not in valid_types:
                 errors.append(f"edges.jsonl:L{line_num} invalid type '{edge['type']}'")

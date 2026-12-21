@@ -841,6 +841,11 @@ def build_parser() -> argparse.ArgumentParser:
     graph_path_parser.add_argument("--json", action="store_true", help="Output raw JSON.")
     graph_path_parser.set_defaults(func=cmd_graph)
 
+    graph_dedupe_parser = graph_subparsers.add_parser("dedupe", help="Collapse duplicate node ids / edge keys (e.g. after a merge=union git merge). Patch-backed.")
+    graph_dedupe_parser.add_argument("--dry-run", action="store_true")
+    graph_dedupe_parser.add_argument("--json", action="store_true", help="Output raw JSON.")
+    graph_dedupe_parser.set_defaults(func=cmd_graph)
+
     graph_report_parser = graph_subparsers.add_parser("report", help="Summarize graph size, edge origins, god nodes, and clusters.")
     graph_report_parser.add_argument("--top-n", dest="top_n", type=int, default=10, help="Number of god nodes to include (default 10).")
     graph_report_parser.add_argument("--json", action="store_true", help="Output raw JSON.")
