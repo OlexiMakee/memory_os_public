@@ -68,6 +68,9 @@ class MemoryOSConfig(IMemoryOSConfig):
 
     @property
     def internal_memory_dir(self) -> Path:
+        env_dir = os.environ.get("MEMORY_OS_INTERNAL_MEMORY_DIR")
+        if env_dir:
+            return Path(env_dir).resolve()
         return (Path(__file__).resolve().parent.parent / "memory_graph").resolve()
 
     @property
