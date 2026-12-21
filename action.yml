@@ -45,7 +45,7 @@ inputs:
   python-version:
     description: "Python version to run Memory OS."
     required: false
-    default: "3.11"
+    default: "3.x"
 
 outputs:
   verdict:

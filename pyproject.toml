@@ -3,7 +3,8 @@ name = "memory-os"
 version = "0.2.3"
 description = "Git-native Memory & Deterministic Verification Control Plane for AI Coding Agents (Claude Code, Cursor, Codex)."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 keywords = [
     "ai-agents",
@@ -20,7 +21,6 @@ keywords = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -59,13 +59,16 @@ polyglot = [
 ]
 
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.ruff.lint]
 # No target-version on purpose: ruff derives it from requires-python, so raising the
 # floor is enough for pyupgrade (UP) rules to flag syntax the new floor makes obsolete.
 select = ["UP"]
+# str(StrEnum member) returns the value, str((str, Enum) member) the qualified name:
+# switching NodeType/EdgeType would change serialized output.
+ignore = ["UP042"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

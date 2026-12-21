@@ -90,6 +90,12 @@ All verification features — deterministic evidence gates, native **SARIF 2.1.0
 
 ---
 
+## Supported Python
+
+Every CPython release that is not end-of-life (currently 3.11-3.15). `pyproject.toml` is the only place versions are declared: CI builds its test matrix from the classifiers, runs the next CPython prerelease as a non-blocking job, and a weekly job fails when the floor reaches end-of-life or a new stable release is missing.
+
+To move versions: edit `requires-python` and the `Programming Language :: Python :: 3.X` classifiers, then run `ruff check --fix src tests` (pyupgrade rules follow `requires-python`).
+
 ## License
 
 Licensed under the **MIT License**. See [PRODUCT_BOUNDARY.md](PRODUCT_BOUNDARY.md) for product scope and architecture boundaries.
