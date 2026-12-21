@@ -12,8 +12,8 @@ import argparse
 import subprocess
 import shlex
 from pathlib import Path
-from typing import List, Dict, Any
-from datetime import datetime, timezone
+from typing import Any
+from datetime import datetime, UTC
 
 try:
     import ollama
@@ -96,8 +96,8 @@ def _local_ollama_client_and_model() -> tuple[Any, str]:
 def _chat_with_local_fallback(
     client: Any,
     resolved_model: str,
-    messages: List[Dict[str, Any]],
-) -> tuple[Dict[str, Any] | None, Any, str, str | None]:
+    messages: list[dict[str, Any]],
+) -> tuple[dict[str, Any] | None, Any, str, str | None]:
     try:
         response = client.chat(
             model=resolved_model,
@@ -224,7 +224,7 @@ TOOLS_SCHEMA = [
     }
 ]
 
-def log_event(event_type: str, data: Dict[str, Any]):
+def log_event(event_type: str, data: dict[str, Any]):
     try:
         default_log_dir = str(_root_dir() / "agent_context" / "agents" / "logs")
         log_dir_str = os.environ.get("MEMORY_OS_LOG_DIR", default_log_dir)
@@ -232,7 +232,7 @@ def log_event(event_type: str, data: Dict[str, Any]):
         log_dir.mkdir(parents=True, exist_ok=True)
         log_file = log_dir / "local.log"
         record = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "event": event_type,
             "data": data
         }
@@ -403,7 +403,7 @@ def parse_swarm_task(text: str, default_sender: str = "claude"):
         prompt_lines.append(line)
     return task_id, "\n".join(prompt_lines).strip(), sender
 
-def execute_agent_turn(prompt: str, messages: List[Dict[str, Any]], model_name: str) -> str:
+def execute_agent_turn(prompt: str, messages: list[dict[str, Any]], model_name: str) -> str:
     log_event("agent_turn_start", {"prompt": prompt})
     client, resolved_model = get_ollama_client(prompt)
     messages.append({"role": "user", "content": prompt})

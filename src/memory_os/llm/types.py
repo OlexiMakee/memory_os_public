@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Literal, Optional, Dict, Any, List
+from typing import Literal, Any
 
 Role = Literal["system", "user", "assistant", "tool"]
 
@@ -15,16 +15,16 @@ class LLMOptions:
     max_tokens: int = 512
     context_window: int = 4096
     stream: bool = False
-    stop: Optional[List[str]] = None
+    stop: list[str] | None = None
     json_mode: bool = False
 
 @dataclass
 class LLMRequest:
-    messages: List[ChatMessage]
+    messages: list[ChatMessage]
     model: str
     task_type: str = "general"
     options: LLMOptions = field(default_factory=LLMOptions)
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 @dataclass
 class LLMResponse:
@@ -32,7 +32,7 @@ class LLMResponse:
     model: str
     provider: str
     latency_sec: float
-    input_tokens: Optional[int] = None
-    output_tokens: Optional[int] = None
-    tokens_per_sec: Optional[float] = None
-    raw: Optional[Dict[str, Any]] = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    tokens_per_sec: float | None = None
+    raw: dict[str, Any] | None = None

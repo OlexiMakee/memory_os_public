@@ -1,7 +1,7 @@
 import json
 import datetime
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any
 from memory_os.core.config import MemoryOSConfig
 
 class BudgetManager:
@@ -17,11 +17,11 @@ class BudgetManager:
     def _get_today_str(self) -> str:
         return datetime.date.today().isoformat()
 
-    def _load_state(self) -> Dict[str, Any]:
+    def _load_state(self) -> dict[str, Any]:
         if not self.state_file.exists():
             return {"date": self._get_today_str(), "tokens_used": 0}
         try:
-            with open(self.state_file, "r", encoding="utf-8") as f:
+            with open(self.state_file, encoding="utf-8") as f:
                 state = json.load(f)
 
             # Reset if it's a new day

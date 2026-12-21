@@ -3,7 +3,7 @@ from __future__ import annotations
 from memory_os.core.logger import get_logger
 logger = get_logger(__name__)
 from pathlib import Path
-from typing import List, Dict, Set, Any, Optional
+from typing import Any
 
 from memory_os.core.interfaces import IMemoryOSConfig
 from memory_os.core.repository import MemoryRepository
@@ -11,6 +11,7 @@ from memory_os.core.config import MemoryOSConfig
 from memory_os.core.node_stats import NodeStatsStore
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.core.config import now_local_iso
+from datetime import UTC
 
 PROMOTABLE_NODE_TYPES = frozenset({"rule", "fact", "variable", "connector", "config", "policy", "module_cluster", "failed_attempt"})
 
@@ -19,20 +20,20 @@ class LifecycleManager:
 
     def __init__(
         self,
-        config: Optional[IMemoryOSConfig] = None,
-        repository: Optional[MemoryRepository] = None
+        config: IMemoryOSConfig | None = None,
+        repository: MemoryRepository | None = None
     ):
         self.config = config or MemoryOSConfig()
         self.storage = FileSystemMemoryStorage()
         self.repository = repository or MemoryRepository(self.storage, self.config)
 
-    def _apply_graph_patch(self, patch: Any, events: Optional[List[Dict[str, Any]]] = None) -> bool:
+    def _apply_graph_patch(self, patch: Any, events: list[dict[str, Any]] | None = None) -> bool:
         from memory_os.core.patch import RelationPatchStore
         patch_store = RelationPatchStore(self.repository)
         patch_id = patch_store.propose(patch)
         return patch_store.apply(patch_id, events=events)
 
-    def _upsert_node_via_patch(self, node: Dict[str, Any], events: Optional[List[Dict[str, Any]]] = None) -> bool:
+    def _upsert_node_via_patch(self, node: dict[str, Any], events: list[dict[str, Any]] | None = None) -> bool:
         patch = self.repository._make_patch(
             operation="upsert_node",
             target=node.get("id", ""),
@@ -46,8 +47,8 @@ class LifecycleManager:
 
     def _replace_nodes_via_patch(
         self,
-        nodes: List[Dict[str, Any]],
-        events: Optional[List[Dict[str, Any]]] = None,
+        nodes: list[dict[str, Any]],
+        events: list[dict[str, Any]] | None = None,
         reason: str = "lifecycle replace nodes",
     ) -> bool:
         patch = self.repository._make_patch(
@@ -61,24 +62,24 @@ class LifecycleManager:
     def _sha256_file(self, path: Path) -> str:
         return self.storage.get_sha256(path)
 
-    def _load_jsonl(self, path: Path) -> List[Dict[str, Any]]:
+    def _load_jsonl(self, path: Path) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(path)
 
-    def _validate_evidence(self, evidence_list: List[str]) -> bool:
+    def _validate_evidence(self, evidence_list: list[str]) -> bool:
         for item in evidence_list:
             if not item.startswith("http"):
                 if not self.storage.exists(self.config.root_dir / item):
                     return False
         return True
 
-    def _confidence_threshold(self, min_confidence: Optional[float] = None) -> float:
+    def _confidence_threshold(self, min_confidence: float | None = None) -> float:
         if min_confidence is not None:
             return float(min_confidence)
         return float(self.config.confidence_threshold)
 
     def propose(self, node_id: str, node_type: str, summary: str, evidence: str,
-                related_nodes: Optional[str] = None, validator: Optional[str] = None,
-                tags: Optional[str] = None, confidence: float = 1.0) -> int:
+                related_nodes: str | None = None, validator: str | None = None,
+                tags: str | None = None, confidence: float = 1.0) -> int:
         nodes_file = self.config.memory_dir / "nodes.jsonl"
         events_file = self.config.memory_dir / "events.jsonl"
 
@@ -124,9 +125,9 @@ class LifecycleManager:
 
     def supersede_nodes(
         self,
-        old_node_ids: List[str],
+        old_node_ids: list[str],
         new_node_id: str,
-        validator: Optional[str] = None,
+        validator: str | None = None,
     ) -> int:
         """Mark old_node_ids as superseded by new_node_id via patch-backed update."""
         targets = [nid.strip() for nid in old_node_ids if nid and nid.strip()]
@@ -144,7 +145,7 @@ class LifecycleManager:
             return 1
 
         now_str = now_local_iso(self.config)
-        dep_events: List[Dict[str, Any]] = []
+        dep_events: list[dict[str, Any]] = []
         for node in nodes:
             nid = node.get("id")
             if nid not in target_set:
@@ -186,11 +187,11 @@ class LifecycleManager:
         node_id: str,
         node_type: str,
         summary: str,
-        evidence: str | List[str],
+        evidence: str | list[str],
         confidence: float,
-        related_nodes: Optional[str | List[str]] = None,
-        validator: Optional[str] = None,
-        tags: Optional[str | List[str]] = None,
+        related_nodes: str | list[str] | None = None,
+        validator: str | None = None,
+        tags: str | list[str] | None = None,
     ) -> int:
         evidence_text = ",".join(evidence) if isinstance(evidence, list) else evidence
         related_text = ",".join(related_nodes) if isinstance(related_nodes, list) else related_nodes
@@ -206,7 +207,7 @@ class LifecycleManager:
             confidence=confidence,
         )
 
-    def _candidate_rejection(self, node: Dict[str, Any], min_confidence: float) -> Optional[str]:
+    def _candidate_rejection(self, node: dict[str, Any], min_confidence: float) -> str | None:
         if not node.get("id") or not node.get("summary") or node.get("type") not in PROMOTABLE_NODE_TYPES:
             return "schema violation"
         evidence = node.get("evidence") or []
@@ -217,14 +218,14 @@ class LifecycleManager:
             return f"confidence {confidence:.2f} below threshold {min_confidence:.2f}"
         return None
 
-    def _close_pending_proposal(self, events: List[Dict[str, Any]], node_id: str, status: str, suffix: str = "") -> None:
+    def _close_pending_proposal(self, events: list[dict[str, Any]], node_id: str, status: str, suffix: str = "") -> None:
         for ev in events:
             if ev.get("node_id") == node_id and ev.get("event") == "memory.node.proposed" and ev.get("status") == "pending":
                 ev["status"] = status
                 if suffix:
                     ev["claim"] = f"{ev.get('claim', '')} {suffix}".strip()
 
-    def promote(self, node_id: str, validator: Optional[str] = None) -> int:
+    def promote(self, node_id: str, validator: str | None = None) -> int:
         nodes_file = self.config.memory_dir / "nodes.jsonl"
         events_file = self.config.memory_dir / "events.jsonl"
         nodes = self._load_jsonl(nodes_file)
@@ -264,7 +265,7 @@ class LifecycleManager:
         logger.info(f"ERROR: Node '{node_id}' not found.")
         return 1
 
-    def reject(self, node_id: str, reason: str = "", validator: Optional[str] = None) -> int:
+    def reject(self, node_id: str, reason: str = "", validator: str | None = None) -> int:
         nodes_file = self.config.memory_dir / "nodes.jsonl"
         events_file = self.config.memory_dir / "events.jsonl"
         nodes = self._load_jsonl(nodes_file)
@@ -297,7 +298,7 @@ class LifecycleManager:
         logger.info(f"ERROR: Node '{node_id}' not found.")
         return 1
 
-    def transition(self, validator: Optional[str] = None, min_confidence: Optional[float] = None) -> int:
+    def transition(self, validator: str | None = None, min_confidence: float | None = None) -> int:
         nodes_file = self.config.memory_dir / "nodes.jsonl"
         edges_file = self.config.memory_dir / "edges.jsonl"
         events_file = self.config.memory_dir / "events.jsonl"
@@ -310,11 +311,11 @@ class LifecycleManager:
         # Snapshot of nodes that were already verified before this call.
         # Used by the override-chain logic below so that a node's source_verified
         # status is evaluated against a stable set, not the mutating updated_nodes.
-        pre_verified_ids: Set[str] = {n["id"] for n in nodes if n.get("status") == "verified"}
+        pre_verified_ids: set[str] = {n["id"] for n in nodes if n.get("status") == "verified"}
 
         updated_nodes = []
-        verified_ids: Set[str] = set()  # newly promoted in this call
-        verified_nodes: List[Dict[str, Any]] = []
+        verified_ids: set[str] = set()  # newly promoted in this call
+        verified_nodes: list[dict[str, Any]] = []
         new_events = []
 
         for node in nodes:
@@ -375,7 +376,7 @@ class LifecycleManager:
         # Stable verified set: pre-existing + newly promoted this call.
         # Evaluated as a snapshot so transitive chains (A→B→C) resolve correctly
         # even when B is superseded mid-loop before its own outgoing edges are checked.
-        all_verified_ids: Set[str] = pre_verified_ids | verified_ids
+        all_verified_ids: set[str] = pre_verified_ids | verified_ids
 
         # Handle overrides/refutations
         for edge in edges:
@@ -417,7 +418,7 @@ class LifecycleManager:
         logger.info("INFO: Transition processing completed.")
         return 0
 
-    def _export_verified_node(self, node: Dict[str, Any]) -> None:
+    def _export_verified_node(self, node: dict[str, Any]) -> None:
         from memory_os.modules.exporter import PolyglotExporter
 
         PolyglotExporter(self.config.root_dir).export_node(
@@ -554,10 +555,10 @@ class LifecycleManager:
         AND are older than `days_stale`. Uses RelationPatchStore.deprecate_node
         for auditable, reversible status transitions.
         """
-        from datetime import datetime as _dt, timedelta as _td, timezone as _timezone
+        from datetime import datetime as _dt, timedelta as _td
         from memory_os.core.patch import RelationPatchStore, RelationPatch
 
-        cutoff = (_dt.now(_timezone.utc) - _td(days=days_stale)).isoformat().replace("+00:00", "Z")
+        cutoff = (_dt.now(UTC) - _td(days=days_stale)).isoformat().replace("+00:00", "Z")
 
         stats_path = self.config.memory_dir / "node_stats.json"
         stats = NodeStatsStore(stats_path, self.storage).load()

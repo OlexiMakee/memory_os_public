@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from typing import List, Dict, Optional
 
 @dataclass
 class RelationContract:
@@ -9,8 +8,8 @@ class RelationContract:
     deterministic: bool
     min_create_protocol: int
     min_verify_protocol: int
-    source_types: List[str] = field(default_factory=list)
-    target_types: List[str] = field(default_factory=list)
+    source_types: list[str] = field(default_factory=list)
+    target_types: list[str] = field(default_factory=list)
 
 
 # Protocol level semantics (P0–P13):
@@ -27,7 +26,7 @@ class RelationContractRegistry:
     """Central registry of all allowed relation contracts."""
 
     def __init__(self):
-        self._contracts: Dict[str, RelationContract] = {}
+        self._contracts: dict[str, RelationContract] = {}
         self._initialize_defaults()
 
     def _initialize_defaults(self):
@@ -114,10 +113,10 @@ class RelationContractRegistry:
     def register(self, relation_type: str, contract: RelationContract) -> None:
         self._contracts[relation_type] = contract
 
-    def get_contract(self, relation_type: str) -> Optional[RelationContract]:
+    def get_contract(self, relation_type: str) -> RelationContract | None:
         return self._contracts.get(relation_type)
 
-    def all_relation_types(self) -> List[str]:
+    def all_relation_types(self) -> list[str]:
         return list(self._contracts.keys())
 
     def validate_creation(self, relation_type: str, agent_protocol_level: int) -> bool:

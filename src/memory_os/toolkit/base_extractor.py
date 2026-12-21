@@ -1,7 +1,7 @@
 import abc
 import json
 from datetime import datetime
-from typing import List, Dict, Any, Tuple
+from typing import Any
 from pathlib import Path
 
 from memory_os import MemoryOSConfig
@@ -16,12 +16,12 @@ class DataExtractor(abc.ABC):
     """Abstract base class for all data synchronization extractors."""
     
     @abc.abstractmethod
-    def extract_capsules(self) -> List[Dict[str, Any]]:
+    def extract_capsules(self) -> list[dict[str, Any]]:
         """Returns a list of TaskCapsule dictionaries."""
         pass
         
     @abc.abstractmethod
-    def extract_nodes_and_edges(self) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    def extract_nodes_and_edges(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Returns a tuple of (List[MemoryNode dicts], List[MemoryEdge dicts])."""
         pass
 
@@ -42,7 +42,7 @@ class DocumentIngestor:
         capsules_file = self.config.capsules_file
         existing_capsules = []
         if capsules_file.exists():
-            with open(capsules_file, "r", encoding="utf-8") as f:
+            with open(capsules_file, encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if not line:
@@ -77,7 +77,7 @@ class DocumentIngestor:
         # Load existing nodes
         existing_nodes = {}
         if nodes_path.exists():
-            with open(nodes_path, "r", encoding="utf-8") as f:
+            with open(nodes_path, encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if not line:
@@ -92,7 +92,7 @@ class DocumentIngestor:
         # Load existing edges
         existing_edges = []
         if edges_path.exists():
-            with open(edges_path, "r", encoding="utf-8") as f:
+            with open(edges_path, encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if not line:

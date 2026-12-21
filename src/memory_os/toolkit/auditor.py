@@ -8,9 +8,10 @@ import json
 import re
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any
+from collections.abc import Iterable
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,9 +44,9 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-def load_jsonl(path: Path) -> Tuple[List[Dict[str, Any]], List[str]]:
-    rows: List[Dict[str, Any]] = []
-    errors: List[str] = []
+def load_jsonl(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    rows: list[dict[str, Any]] = []
+    errors: list[str] = []
     if not path.exists():
         return rows, [f"{path}: file not found"]
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -63,7 +64,7 @@ def load_jsonl(path: Path) -> Tuple[List[Dict[str, Any]], List[str]]:
     return rows, errors
 
 
-def parse_handshake(text: str) -> Dict[str, Any]:
+def parse_handshake(text: str) -> dict[str, Any]:
     active_agent = _first_match(text, r"^- Active Agent:\s*(.+)$")
     budget_tier = _first_match(text, r"^- Budget Tier applied:\s*(.+)$")
     target = _first_match(text, r"^- Target:\s*(.+)$")
@@ -85,7 +86,7 @@ def _first_match(text: str, pattern: str) -> str:
     return match.group(1).strip() if match else ""
 
 
-def summarize_capsules(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+def summarize_capsules(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
     rows = list(rows)
     workflow_counts = Counter(str(row.get("workflow", "legacy")) for row in rows)
     step_counts = Counter(str(row.get("step_name", "legacy")) for row in rows)
@@ -106,7 +107,7 @@ def summarize_capsules(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def inspect_memory_lifecycle(root: Path) -> Dict[str, Any]:
+def inspect_memory_lifecycle(root: Path) -> dict[str, Any]:
     config_candidate = root / "memory_os.config.json"
     config = MemoryOSConfig(config_path=str(config_candidate) if config_candidate.exists() else None)
     if root != config.root_dir:
@@ -135,7 +136,7 @@ def inspect_memory_lifecycle(root: Path) -> Dict[str, Any]:
     return result
 
 
-def roadmap_system_status(text: str) -> Dict[str, Any]:
+def roadmap_system_status(text: str) -> dict[str, Any]:
     items = re.findall(r"^- \[(x| )\]\s+\*\*(.+?)\*\*", text, flags=re.MULTILINE)
     memory_os_items = [
         {"done": status == "x", "title": title}
@@ -154,7 +155,7 @@ def _looks_like_memory_os_item(title: str) -> bool:
     return any(term in lowered for term in ("memory", "retrieval", "task experience", "method log", "root index"))
 
 
-def build_recommendations(report: Dict[str, Any]) -> List[str]:
+def build_recommendations(report: dict[str, Any]) -> list[str]:
     recommendations = []
     if report["capsules"]["missing_metadata_count"]:
         recommendations.append("Keep old capsules intact, but require workflow/step metadata for all new rows.")
@@ -173,7 +174,7 @@ def build_recommendations(report: Dict[str, Any]) -> List[str]:
     return recommendations
 
 
-def auto_transition_proposals(root: Path) -> List[str]:
+def auto_transition_proposals(root: Path) -> list[str]:
     import subprocess
     config_candidate = root / "memory_os.config.json"
     config = MemoryOSConfig(config_path=str(config_candidate) if config_candidate.exists() else None)
@@ -263,7 +264,7 @@ def auto_transition_proposals(root: Path) -> List[str]:
     return messages
 
 
-def audit(root: Path = ROOT) -> Dict[str, Any]:
+def audit(root: Path = ROOT) -> dict[str, Any]:
     config_candidate = root / "memory_os.config.json"
     config = MemoryOSConfig(config_path=str(config_candidate) if config_candidate.exists() else None)
     if root != config.root_dir:
@@ -278,7 +279,7 @@ def audit(root: Path = ROOT) -> Dict[str, Any]:
     auto_messages = auto_transition_proposals(root)
     
     report = {
-        "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "generated_at": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "root": str(root),
         "handshake": parse_handshake(read_text(config.root_dir / "agent_context" / "HANDSHAKE.md")),
         "workflows_contract_exists": (config.root_dir / "agent_context" / "WORKFLOWS.md").exists(),
@@ -299,7 +300,7 @@ def audit(root: Path = ROOT) -> Dict[str, Any]:
     return report
 
 
-def to_markdown(report: Dict[str, Any]) -> str:
+def to_markdown(report: dict[str, Any]) -> str:
     handshake = report["handshake"]
     capsules = report["capsules"]
     lines = [

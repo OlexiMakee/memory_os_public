@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.safe_id import confine_to_root
 
 
-DEFAULT_WRITE_BUDGET: Dict[str, Any] = {
+DEFAULT_WRITE_BUDGET: dict[str, Any] = {
     "enabled": True,
     "max_agent_context_mb": 64,
     "max_agent_context_files": 2000,
@@ -33,7 +33,7 @@ class WriteBudgetStatus:
     def ok(self) -> bool:
         return not self.over_size_cap and not self.over_file_cap
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "enabled": self.enabled,
             "agent_context_mb": self.agent_context_mb,
@@ -56,13 +56,13 @@ class ArtifactWriteBudget:
 
     def __init__(self, config: MemoryOSConfig):
         self.config = config
-        self.settings: Dict[str, Any] = {
+        self.settings: dict[str, Any] = {
             **DEFAULT_WRITE_BUDGET,
             **config.data.get("write_budget", {}),
         }
         self.agent_context_dir = confine_to_root("agent_context", config.root_dir)
 
-    def _agent_context_usage(self) -> Dict[str, Any]:
+    def _agent_context_usage(self) -> dict[str, Any]:
         total_bytes = 0
         file_count = 0
         if self.agent_context_dir.is_dir():

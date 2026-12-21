@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.safe_id import validate_safe_id
 
@@ -17,7 +17,7 @@ ROTATE_SIZE_BYTES = 1_500_000
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 class AgentCommStore:
@@ -42,7 +42,7 @@ class AgentCommStore:
         validate_safe_id(recipient, "recipient")
         return self.inbox_dir / f".cursor_{recipient}.json"
 
-    def append_event(self, record: Dict[str, Any]) -> Path:
+    def append_event(self, record: dict[str, Any]) -> Path:
         payload = dict(record)
         payload.setdefault("ts", utc_now_iso())
         with self.events_path.open("a", encoding="utf-8") as fh:
@@ -51,7 +51,7 @@ class AgentCommStore:
             self.rotate_events()
         return self.events_path
 
-    def append_inbox_payload(self, recipient: str, record: Dict[str, Any]) -> Path:
+    def append_inbox_payload(self, recipient: str, record: dict[str, Any]) -> Path:
         path = self.inbox_path(recipient)
         payload = dict(record)
         payload.setdefault("ts", utc_now_iso())
@@ -72,10 +72,10 @@ class AgentCommStore:
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return path
 
-    def rotate_events(self, keep: int = 1000) -> Optional[Path]:
+    def rotate_events(self, keep: int = 1000) -> Path | None:
         return self._rotate_file(self.events_path, "task_events", keep, self.feed_cursor_path)
 
-    def rotate_inbox(self, recipient: str, keep: int = 200) -> Optional[Path]:
+    def rotate_inbox(self, recipient: str, keep: int = 200) -> Path | None:
         return self._rotate_file(
             self.inbox_path(recipient),
             f"inbox-{recipient}",
@@ -83,7 +83,7 @@ class AgentCommStore:
             self.cursor_path(recipient),
         )
 
-    def _rotate_file(self, path: Path, label: str, keep: int, cursor_path: Path) -> Optional[Path]:
+    def _rotate_file(self, path: Path, label: str, keep: int, cursor_path: Path) -> Path | None:
         if not path.exists():
             return None
         lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -106,11 +106,11 @@ class AgentCommStore:
             cursor_path.write_text(json.dumps(cursor), encoding="utf-8")
         return archive
 
-    def load_inbox_messages(self, recipient: str) -> tuple[List[Dict[str, Any]], int]:
+    def load_inbox_messages(self, recipient: str) -> tuple[list[dict[str, Any]], int]:
         path = self.inbox_path(recipient)
         if not path.exists():
             return [], 0
-        records: List[Dict[str, Any]] = []
+        records: list[dict[str, Any]] = []
         total = 0
         for index, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
             total = index + 1
@@ -125,7 +125,7 @@ class AgentCommStore:
             records.append(record)
         return records, total
 
-    def load_inbox_cursor(self, recipient: str, total_lines: Optional[int] = None) -> int:
+    def load_inbox_cursor(self, recipient: str, total_lines: int | None = None) -> int:
         path = self.cursor_path(recipient)
         if not path.exists():
             return 0
@@ -147,7 +147,7 @@ class AgentCommStore:
         path = self.cursor_path(recipient)
         path.write_text(json.dumps({"line": line, "ts": utc_now_iso()}), encoding="utf-8")
 
-    def read_message(self, recipient: str, index: int) -> Optional[Dict[str, Any]]:
+    def read_message(self, recipient: str, index: int) -> dict[str, Any] | None:
         path = self.inbox_path(recipient)
         if not path.exists():
             return None
@@ -159,10 +159,10 @@ class AgentCommStore:
                     return None
         return None
 
-    def load_comm_events(self, with_idx: bool = False) -> List[Dict[str, Any]]:
+    def load_comm_events(self, with_idx: bool = False) -> list[dict[str, Any]]:
         if not self.events_path.exists():
             return []
-        records: List[Dict[str, Any]] = []
+        records: list[dict[str, Any]] = []
         for index, line in enumerate(self.events_path.read_text(encoding="utf-8").splitlines()):
             line = line.strip()
             if not line:

@@ -1,15 +1,13 @@
 import argparse
 import json
 import sys
-from datetime import timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from memory_os import MemoryOSConfig, MemoryOS
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.toolkit.auditor import to_markdown
 
-UTC = timezone.utc
 def cmd_workflows(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.workflow_validator import build_report, to_markdown, write_manifest
 
@@ -306,10 +304,10 @@ def cmd_triage(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         return 0
 
     approved = rejected = skipped = 0
-    updates: Dict[str, Any] = {}
+    updates: dict[str, Any] = {}
     new_events = []
     draft_ids = {str(node["id"]) for node in draft_nodes}
-    similar_by_draft: Dict[str, List[tuple[str, float]]] = {node_id: [] for node_id in draft_ids}
+    similar_by_draft: dict[str, list[tuple[str, float]]] = {node_id: [] for node_id in draft_ids}
     for candidate in MemoryGraphService(config, repository=repository).get_dedup_candidates(
         focus_ids=draft_ids,
         candidate_status="verified",

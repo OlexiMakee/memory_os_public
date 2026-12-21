@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import socket
-from typing import Any, Dict, Optional
+from typing import Any
 import urllib.error
 import urllib.request
 
@@ -13,7 +13,7 @@ import urllib.request
 class DaemonResponse:
     ok: bool
     status_code: int
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
     transport: str
     error: str = ""
 
@@ -26,7 +26,7 @@ class DaemonClient:
         self.socket_path = self.root / "data" / "memory_os.sock"
 
     @staticmethod
-    def _payload(raw: bytes) -> Dict[str, Any]:
+    def _payload(raw: bytes) -> dict[str, Any]:
         if not raw:
             return {}
         decoded = json.loads(raw.decode("utf-8"))
@@ -37,7 +37,7 @@ class DaemonClient:
         path: str,
         *,
         method: str = "GET",
-        body: Optional[Dict[str, Any]] = None,
+        body: dict[str, Any] | None = None,
     ) -> DaemonResponse:
         unix_response = self._request_unix(path, method=method, body=body)
         if unix_response is not None:
@@ -49,8 +49,8 @@ class DaemonClient:
         path: str,
         *,
         method: str,
-        body: Optional[Dict[str, Any]],
-    ) -> Optional[DaemonResponse]:
+        body: dict[str, Any] | None,
+    ) -> DaemonResponse | None:
         if not hasattr(socket, "AF_UNIX") or not self.socket_path.exists():
             return None
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -92,7 +92,7 @@ class DaemonClient:
         path: str,
         *,
         method: str,
-        body: Optional[Dict[str, Any]],
+        body: dict[str, Any] | None,
     ) -> DaemonResponse:
         url = f"http://127.0.0.1:{self.port}{path}"
         body_bytes = json.dumps(body).encode("utf-8") if body is not None else None

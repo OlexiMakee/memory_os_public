@@ -7,7 +7,6 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +17,7 @@ class AgentWorktreeManager:
     def __init__(self, root: Path):
         self.root = root.resolve()
 
-    def _git(self, args: list[str], cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
+    def _git(self, args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
         return subprocess.run(
             ["git", *args],
             cwd=str(cwd or self.root),
@@ -27,7 +26,7 @@ class AgentWorktreeManager:
             check=True,
         )
 
-    def create_worktree(self, agent_id: str, task_id: str) -> Optional[Path]:
+    def create_worktree(self, agent_id: str, task_id: str) -> Path | None:
         """Create a new git worktree for the agent's task execution.
 
         Symlinks key uncommitted dependencies (.venv, .env, agent_context, data).

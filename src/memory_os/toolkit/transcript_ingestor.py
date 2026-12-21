@@ -8,7 +8,7 @@ extract completed tasks into task_capsules.jsonl.
 import json
 from collections import deque
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.llm_service import DefaultLlmProviderService
@@ -53,8 +53,8 @@ class TranscriptIngestor:
             
         # Bounded rolling buffer instead of reading the whole file into memory
         # — a multi-GB transcript would otherwise OOM here.
-        recent_lines: "deque[str]" = deque(maxlen=max_lines)
-        with open(transcript_path, "r", encoding="utf-8") as f:
+        recent_lines: deque[str] = deque(maxlen=max_lines)
+        with open(transcript_path, encoding="utf-8") as f:
             for line in f:
                 recent_lines.append(line)
 
@@ -77,7 +77,7 @@ class TranscriptIngestor:
 
         return "\n\n".join(convo)
 
-    def ingest(self, transcript_path: Path, provider: Optional[str] = None, model: Optional[str] = None) -> List[Dict[str, Any]]:
+    def ingest(self, transcript_path: Path, provider: str | None = None, model: str | None = None) -> list[dict[str, Any]]:
         """Parses the transcript, extracts capsules via LLM, and appends to task_capsules.jsonl."""
         if self.budget.is_budget_exhausted():
             self.alerts.send_alert("Memory OS Budget Exhausted", "TranscriptIngestor skipped because max_daily_tokens was reached.", is_critical=True)
@@ -124,7 +124,7 @@ class TranscriptIngestor:
             
         return valid_capsules
 
-    def _append_capsules(self, capsules: List[Dict[str, Any]]) -> None:
+    def _append_capsules(self, capsules: list[dict[str, Any]]) -> None:
         if not self.config.capsules_file:
             return
         

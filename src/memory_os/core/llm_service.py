@@ -2,7 +2,7 @@ from memory_os.core.logger import get_logger
 logger = get_logger(__name__)
 import sys
 from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from typing import Any
 from memory_os.core.interfaces import ILlmProviderService
 
 
@@ -33,7 +33,7 @@ _LAST_RESORT_MODEL = {
     "openai": "gpt-4o-mini",
 }
 
-_OLLAMA_MODEL_CACHE: Dict[str, tuple[float, Optional[str]]] = {}
+_OLLAMA_MODEL_CACHE: dict[str, tuple[float, str | None]] = {}
 _OLLAMA_MODEL_CACHE_TTL_SEC = 30.0
 _LOCAL_PROVIDER_ORDER = ("llama_server", "llama_cpp", "ollama")
 _CLOUD_PROVIDER_ORDER = ("gemini", "groq", "openrouter", "openai")
@@ -44,17 +44,17 @@ _PROVIDER_ORDER = _LOCAL_PROVIDER_ORDER + _CLOUD_PROVIDER_ORDER
 class _LlmCallContext:
     user_message: str
     system_prompt: str
-    provider: Optional[str]
-    model: Optional[str]
-    response_schema: Optional[Dict[str, Any]]
-    lora_role: Optional[str]
+    provider: str | None
+    model: str | None
+    response_schema: dict[str, Any] | None
+    lora_role: str | None
     max_tokens: int
 
 
 class _ProviderAttempt:
     name: str
 
-    def try_call(self, ctx: _LlmCallContext) -> Optional[str]:
+    def try_call(self, ctx: _LlmCallContext) -> str | None:
         raise NotImplementedError
 
 
@@ -70,7 +70,7 @@ def _raw_completion_prompt(ctx: _LlmCallContext, has_lora: bool) -> str:
     )
 
 
-def _discover_llama_cpp(lora_role: Optional[str] = None) -> Optional[tuple]:
+def _discover_llama_cpp(lora_role: str | None = None) -> tuple | None:
     """Return (binary, model_path, lora_path|None).
 
     LLAMA_CPP_MODEL            — path to base .gguf (required)
@@ -96,7 +96,7 @@ def _discover_llama_cpp(lora_role: Optional[str] = None) -> Optional[tuple]:
     return (binary, model, lora_path)
 
 
-def _discover_llama_server(lora_role: Optional[str] = None) -> Optional[str]:
+def _discover_llama_server(lora_role: str | None = None) -> str | None:
     """Return base URL of a running llama-server instance, or None.
 
     LLAMA_SERVER_URL              — default server (action role)
@@ -125,7 +125,7 @@ def _discover_llama_server(lora_role: Optional[str] = None) -> Optional[str]:
 def _call_llama_server(
     url: str,
     prompt: str,
-    response_schema: Optional[Dict[str, Any]] = None,
+    response_schema: dict[str, Any] | None = None,
     max_tokens: int = 200,
 ) -> str:
     """POST to llama-server /completion endpoint (raw completion, no chat-template wrapping).
@@ -137,7 +137,7 @@ def _call_llama_server(
     import re
     import urllib.request
 
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "prompt": prompt,
         "n_predict": max_tokens,
         "temperature": 0,
@@ -166,9 +166,9 @@ def _call_llama_cpp(
     binary: str,
     model_path: str,
     prompt: str,
-    response_schema: Optional[Dict[str, Any]] = None,
+    response_schema: dict[str, Any] | None = None,
     timeout: float = 60.0,
-    lora_path: Optional[str] = None,
+    lora_path: str | None = None,
     max_tokens: int = 200,
 ) -> str:
     """
@@ -226,7 +226,7 @@ def _call_llama_cpp(
                 print(f'Ignored exception: {_e}', file=_sys.stderr)
 
 
-def _discover_ollama_model(host: str, timeout: float = 1.5) -> Optional[str]:
+def _discover_ollama_model(host: str, timeout: float = 1.5) -> str | None:
     """Ask the local Ollama daemon what's actually pulled, instead of assuming a model name."""
     import json
     import os
@@ -252,7 +252,7 @@ def _discover_ollama_model(host: str, timeout: float = 1.5) -> Optional[str]:
         return None
 
 
-def ollama_http_health(host: Optional[str] = None, timeout: float = 1.5) -> Dict[str, Any]:
+def ollama_http_health(host: str | None = None, timeout: float = 1.5) -> dict[str, Any]:
     """Return local Ollama HTTP health without requiring the `ollama` CLI.
 
     This is intentionally small and dependency-free because it is used by the
@@ -276,7 +276,7 @@ def _call_ollama(
     model: str,
     system_prompt: str,
     user_message: str,
-    format: Optional[Dict[str, Any]] = None,
+    format: dict[str, Any] | None = None,
     timeout: float = 120.0,
 ) -> str:
     """
@@ -289,7 +289,7 @@ def _call_ollama(
     import json
     import urllib.request
     url = f"{host}/api/chat"
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -306,7 +306,7 @@ def _call_ollama(
         return result["message"]["content"]
 
 
-def _discover_free_model(base_url: str, api_key: str, prov: str, timeout: float = 8.0) -> Optional[str]:
+def _discover_free_model(base_url: str, api_key: str, prov: str, timeout: float = 8.0) -> str | None:
     """
     Ask the provider's live /models endpoint what's currently free and usable,
     rather than trusting a model name baked into source code — free-tier
@@ -351,7 +351,7 @@ def _discover_free_model(base_url: str, api_key: str, prov: str, timeout: float 
     return None
 
 
-def _discover_gemini_model(api_key: str, timeout: float = 8.0) -> Optional[str]:
+def _discover_gemini_model(api_key: str, timeout: float = 8.0) -> str | None:
     """Pick a current Gemini Flash-tier model from the live ListModels catalog."""
     import json
     import urllib.request
@@ -379,7 +379,7 @@ def _discover_gemini_model(api_key: str, timeout: float = 8.0) -> Optional[str]:
 class _LlamaServerProvider(_ProviderAttempt):
     name = "llama_server"
 
-    def try_call(self, ctx: _LlmCallContext) -> Optional[str]:
+    def try_call(self, ctx: _LlmCallContext) -> str | None:
         import os
 
         url = _discover_llama_server(lora_role=ctx.lora_role)
@@ -397,7 +397,7 @@ class _LlamaServerProvider(_ProviderAttempt):
 class _LlamaCppProvider(_ProviderAttempt):
     name = "llama_cpp"
 
-    def try_call(self, ctx: _LlmCallContext) -> Optional[str]:
+    def try_call(self, ctx: _LlmCallContext) -> str | None:
         discovered = _discover_llama_cpp(lora_role=ctx.lora_role)
         if not discovered:
             return None
@@ -420,7 +420,7 @@ class _LlamaCppProvider(_ProviderAttempt):
 class _OllamaProvider(_ProviderAttempt):
     name = "ollama"
 
-    def try_call(self, ctx: _LlmCallContext) -> Optional[str]:
+    def try_call(self, ctx: _LlmCallContext) -> str | None:
         import os
 
         host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
@@ -443,7 +443,7 @@ class _OllamaProvider(_ProviderAttempt):
 class _GeminiProvider(_ProviderAttempt):
     name = "gemini"
 
-    def try_call(self, ctx: _LlmCallContext) -> Optional[str]:
+    def try_call(self, ctx: _LlmCallContext) -> str | None:
         import os
 
         api_key = os.environ.get("GEMINI_API_KEY", "")
@@ -473,7 +473,7 @@ class _OpenAICompatibleProvider(_ProviderAttempt):
     def __init__(self, name: str):
         self.name = name
 
-    def try_call(self, ctx: _LlmCallContext) -> Optional[str]:
+    def try_call(self, ctx: _LlmCallContext) -> str | None:
         import os
 
         cfg = _OPENAI_COMPATIBLE[self.name]
@@ -508,7 +508,7 @@ class _OpenAICompatibleProvider(_ProviderAttempt):
             return None
 
 
-def _provider_chain(provider: Optional[str] = None) -> list[_ProviderAttempt]:
+def _provider_chain(provider: str | None = None) -> list[_ProviderAttempt]:
     providers = [provider] if provider else list(_PROVIDER_ORDER)
     chain: list[_ProviderAttempt] = []
     for prov in providers:
@@ -526,10 +526,10 @@ def _provider_chain(provider: Optional[str] = None) -> list[_ProviderAttempt]:
 
 
 def _call_llm_direct(user_message: str, system_prompt: str,
-                     provider: Optional[str] = None, model: Optional[str] = None,
-                     response_schema: Optional[Dict[str, Any]] = None,
-                     lora_role: Optional[str] = None,
-                     max_tokens: Optional[int] = None) -> str:
+                     provider: str | None = None, model: str | None = None,
+                     response_schema: dict[str, Any] | None = None,
+                     lora_role: str | None = None,
+                     max_tokens: int | None = None) -> str:
     """
     Local-first LLM caller using env vars + urllib, no required dependencies.
 
@@ -573,10 +573,10 @@ class DefaultLlmProviderService(ILlmProviderService):
         self,
         user_message: str,
         system_prompt: str,
-        provider: Optional[str] = None,
-        model: Optional[str] = None,
-        response_schema: Optional[Dict[str, Any]] = None,
-        lora_role: Optional[str] = None,
-        max_tokens: Optional[int] = None,
+        provider: str | None = None,
+        model: str | None = None,
+        response_schema: dict[str, Any] | None = None,
+        lora_role: str | None = None,
+        max_tokens: int | None = None,
     ) -> str:
         return _call_llm_direct(user_message, system_prompt, provider, model, response_schema, lora_role, max_tokens)

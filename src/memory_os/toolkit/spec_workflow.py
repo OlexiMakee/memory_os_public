@@ -11,13 +11,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any
+from collections.abc import Iterable
 
 from memory_os.core.safe_id import validate_safe_id
 
-UTC = timezone.utc
 
 
 SPEC_TEMPLATE = """# Spec: {title}
@@ -195,7 +195,7 @@ class SpecPaths:
     tasks: Path
     checklist: Path
 
-    def to_dict(self, base: Path) -> Dict[str, str]:
+    def to_dict(self, base: Path) -> dict[str, str]:
         return {
             "feature_id": self.feature_id,
             "root": str(self.root.relative_to(base)),
@@ -218,7 +218,7 @@ class SpecManager:
         self,
         title: str,
         description: str = "",
-        feature_id: Optional[str] = None,
+        feature_id: str | None = None,
         force: bool = False,
     ) -> SpecPaths:
         feature_id = validate_safe_id(feature_id or self._next_feature_id(title), "feature id")
@@ -247,7 +247,7 @@ class SpecManager:
         self.constitution_path.write_text(CONSTITUTION_TEMPLATE, encoding="utf-8")
         return self.constitution_path
 
-    def list_features(self) -> List[Dict[str, str]]:
+    def list_features(self) -> list[dict[str, str]]:
         if not self.specs_dir.exists():
             return []
         items = []
@@ -255,11 +255,11 @@ class SpecManager:
             items.append({"feature_id": path.name, "path": str(path.relative_to(self.root))})
         return items
 
-    def analyze(self, feature: Optional[str] = None) -> Dict[str, Any]:
+    def analyze(self, feature: str | None = None) -> dict[str, Any]:
         feature_root = self._resolve_feature(feature)
-        errors: List[str] = []
-        warnings: List[str] = []
-        files: Dict[str, str] = {}
+        errors: list[str] = []
+        warnings: list[str] = []
+        files: dict[str, str] = {}
 
         if feature_root is None:
             errors.append("No specs found. Run `memory_os spec init \"<title>\"` first.")
@@ -338,7 +338,7 @@ class SpecManager:
                     numbers.append(int(match.group(1)))
         return f"{(max(numbers) + 1 if numbers else 1):03d}-{self._slug(title)}"
 
-    def _resolve_feature(self, feature: Optional[str]) -> Optional[Path]:
+    def _resolve_feature(self, feature: str | None) -> Path | None:
         if not self.specs_dir.exists():
             return None
         dirs = sorted((p for p in self.specs_dir.iterdir() if p.is_dir()), reverse=True)
@@ -357,7 +357,7 @@ class SpecManager:
             raise ValueError(f"Feature selector '{feature}' is ambiguous")
         raise FileNotFoundError(f"No spec matches '{feature}'")
 
-    def build_contract(self, feature: Optional[str] = None, risk_class: Optional[str] = None) -> Dict[str, Any]:
+    def build_contract(self, feature: str | None = None, risk_class: str | None = None) -> dict[str, Any]:
         """Derive a machine-readable contract from existing spec/plan artifacts. No LLM call."""
         feature_root = self._resolve_feature(feature)
         if feature_root is None:
@@ -392,10 +392,10 @@ class SpecManager:
 
     def write_contract(
         self,
-        feature: Optional[str] = None,
-        risk_class: Optional[str] = None,
+        feature: str | None = None,
+        risk_class: str | None = None,
         force: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         contract = self.build_contract(feature, risk_class)
         feature_root = self.specs_dir / contract["feature_id"]
         json_path = feature_root / "contract.json"
@@ -411,7 +411,7 @@ class SpecManager:
         return contract
 
     @staticmethod
-    def _infer_risk_class(rollback: str, complexity_items: List[str]) -> str:
+    def _infer_risk_class(rollback: str, complexity_items: list[str]) -> str:
         """Deterministic heuristic — no LLM call. Callers can always override explicitly."""
         if rollback and "[NOT FOUND" not in rollback:
             return "migration-risk"
@@ -431,7 +431,7 @@ class SpecManager:
         return match.group(1).strip() if match else ""
 
     @staticmethod
-    def _section_bullets(text: str, heading: str) -> List[str]:
+    def _section_bullets(text: str, heading: str) -> list[str]:
         """Return top-level '- ' bullet lines directly under `heading`."""
         body = SpecManager._section_body(text, heading)
         return [line[2:].strip() for line in body.splitlines() if line.strip().startswith("- ")]
@@ -444,7 +444,7 @@ class SpecManager:
         match = re.search(rf"^-[ \t]*{re.escape(label)}:[ \t]*(.*)$", text, flags=re.MULTILINE)
         return match.group(1).strip() if match else ""
 
-    def _write_template(self, path: Path, template: str, context: Dict[str, str], force: bool) -> None:
+    def _write_template(self, path: Path, template: str, context: dict[str, str], force: bool) -> None:
         if path.exists() and not force:
             return
         path.write_text(template.format(**context), encoding="utf-8")
@@ -454,7 +454,7 @@ class SpecManager:
             return ""
         return path.read_text(encoding="utf-8", errors="ignore")
 
-    def _clarification_markers(self, text: str) -> List[str]:
+    def _clarification_markers(self, text: str) -> list[str]:
         return re.findall(r"\[NEEDS CLARIFICATION:[^\]]+\]", text)
 
     def _slug(self, title: str) -> str:
@@ -463,14 +463,14 @@ class SpecManager:
 
     def _report(
         self,
-        paths: Optional[SpecPaths],
-        files: Dict[str, str],
-        errors: List[str],
-        warnings: List[str],
-        requirements: List[str],
-        scenarios: List[str],
-        tasks: List[str],
-    ) -> Dict[str, Any]:
+        paths: SpecPaths | None,
+        files: dict[str, str],
+        errors: list[str],
+        warnings: list[str],
+        requirements: list[str],
+        scenarios: list[str],
+        tasks: list[str],
+    ) -> dict[str, Any]:
         return {
             "ok": not errors,
             "feature_id": paths.feature_id if paths else None,
@@ -483,7 +483,7 @@ class SpecManager:
         }
 
 
-def report_to_markdown(report: Dict[str, Any]) -> str:
+def report_to_markdown(report: dict[str, Any]) -> str:
     lines = [
         "# Spec Analysis",
         "",
@@ -502,8 +502,8 @@ def report_to_markdown(report: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def contract_to_markdown(contract: Dict[str, Any]) -> str:
-    def bullets(items: Iterable[str]) -> List[str]:
+def contract_to_markdown(contract: dict[str, Any]) -> str:
+    def bullets(items: Iterable[str]) -> list[str]:
         items = list(items)
         return [f"- {item}" for item in items] if items else ["- (none found)"]
 

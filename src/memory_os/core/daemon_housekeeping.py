@@ -2,7 +2,6 @@ import os
 import time
 import json
 from pathlib import Path
-from typing import Optional
 
 class DaemonHousekeeping:
     def __init__(self, daemon):
@@ -66,7 +65,7 @@ class DaemonHousekeeping:
 
             compacted_timestamps = set()
             if events_path.exists():
-                with open(events_path, "r", encoding="utf-8") as f:
+                with open(events_path, encoding="utf-8") as f:
                     for line in f:
                         try:
                             ev = json.loads(line)

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Dict, Iterable, Optional
+from collections.abc import Iterable
 
 from memory_os.core.interfaces import IMemoryStorage
 from memory_os.core.storage import FileSystemMemoryStorage
@@ -17,7 +17,7 @@ class NodeAccessStat:
     last_accessed: str = ""
 
     @classmethod
-    def from_dict(cls, value: object) -> "NodeAccessStat":
+    def from_dict(cls, value: object) -> NodeAccessStat:
         if not isinstance(value, dict):
             return cls()
         count = value.get("count", 0)
@@ -28,11 +28,11 @@ class NodeAccessStat:
 
 
 class NodeStatsStore:
-    def __init__(self, path: Path, storage: Optional[IMemoryStorage] = None):
+    def __init__(self, path: Path, storage: IMemoryStorage | None = None):
         self.path = Path(path)
         self.storage = storage or FileSystemMemoryStorage()
 
-    def load(self) -> Dict[str, NodeAccessStat]:
+    def load(self) -> dict[str, NodeAccessStat]:
         try:
             payload = self.storage.load_json(self.path)
         except (OSError, ValueError):
@@ -41,9 +41,9 @@ class NodeStatsStore:
             return {}
         return {str(node_id): NodeAccessStat.from_dict(value) for node_id, value in payload.items()}
 
-    def record_access(self, node_ids: Iterable[str], accessed_at: Optional[str] = None) -> None:
+    def record_access(self, node_ids: Iterable[str], accessed_at: str | None = None) -> None:
         stats = self.load()
-        timestamp = accessed_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        timestamp = accessed_at or datetime.now(UTC).isoformat().replace("+00:00", "Z")
         for node_id in dict.fromkeys(str(value) for value in node_ids if str(value)):
             current = stats.get(node_id, NodeAccessStat())
             stats[node_id] = NodeAccessStat(count=current.count + 1, last_accessed=timestamp)

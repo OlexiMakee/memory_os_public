@@ -2,7 +2,8 @@ import json
 import os
 import hashlib
 from pathlib import Path
-from typing import List, Dict, Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 from contextlib import contextmanager
 from memory_os.core.interfaces import IMemoryStorage
 
@@ -30,12 +31,12 @@ class FileSystemMemoryStorage(IMemoryStorage):
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
-    def load_jsonl(self, filepath: Path) -> List[Dict[str, Any]]:
+    def load_jsonl(self, filepath: Path) -> list[dict[str, Any]]:
         with self._locked(filepath, "sh"):
             if not filepath.exists():
                 return []
             items = []
-            with open(filepath, "r", encoding="utf-8") as f:
+            with open(filepath, encoding="utf-8") as f:
                 for line in f:
                     if line.strip():
                         try:
@@ -44,12 +45,12 @@ class FileSystemMemoryStorage(IMemoryStorage):
                             continue
             return items
 
-    def iter_jsonl(self, filepath: Path, contains: str = "") -> Iterator[Dict[str, Any]]:
+    def iter_jsonl(self, filepath: Path, contains: str = "") -> Iterator[dict[str, Any]]:
         """Stream rows; `contains` skips json.loads for lines that cannot match (raw substring)."""
         with self._locked(filepath, "sh"):
             if not filepath.exists():
                 return
-            with open(filepath, "r", encoding="utf-8") as f:
+            with open(filepath, encoding="utf-8") as f:
                 for line in f:
                     if contains and contains not in line:
                         continue
@@ -60,7 +61,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
                     except json.JSONDecodeError:
                         continue
 
-    def save_jsonl(self, filepath: Path, items: List[Dict[str, Any]]) -> None:
+    def save_jsonl(self, filepath: Path, items: list[dict[str, Any]]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
             # Temp file + rename so a killed writer never leaves a truncated canonical file.
@@ -70,13 +71,13 @@ class FileSystemMemoryStorage(IMemoryStorage):
                     f.write(json.dumps(item) + "\n")
             os.replace(tmp_path, filepath)
 
-    def append_jsonl(self, filepath: Path, item: Dict[str, Any]) -> None:
+    def append_jsonl(self, filepath: Path, item: dict[str, Any]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
             with open(filepath, "a", encoding="utf-8") as f:
                 f.write(json.dumps(item) + "\n")
 
-    def load_json(self, filepath: Path) -> Dict[str, Any]:
+    def load_json(self, filepath: Path) -> dict[str, Any]:
         with self._locked(filepath, "sh"):
             if not filepath.exists():
                 return {}
@@ -87,7 +88,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
                 import sys as _sys
                 print(f"Ignored exception: {_e}", file=_sys.stderr)
 
-            with open(filepath, "r", encoding="utf-8") as f:
+            with open(filepath, encoding="utf-8") as f:
                 content = f.read()
             if not content.strip():
                 return {}
@@ -100,17 +101,17 @@ class FileSystemMemoryStorage(IMemoryStorage):
                 logger.warning(f"CRITICAL: JSON file at {filepath} exists but could not be parsed: {e}")
                 raise e
 
-    def save_json(self, filepath: Path, item: Dict[str, Any]) -> None:
+    def save_json(self, filepath: Path, item: dict[str, Any]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
             with open(filepath, "w", encoding="utf-8") as f:
                 json.dump(item, f, indent=2)
 
-    def read_lines(self, filepath: Path) -> List[str]:
+    def read_lines(self, filepath: Path) -> list[str]:
         with self._locked(filepath, "sh"):
             if not filepath.exists():
                 return []
-            with open(filepath, "r", encoding="utf-8") as f:
+            with open(filepath, encoding="utf-8") as f:
                 return f.readlines()
 
     def exists(self, filepath: Path) -> bool:

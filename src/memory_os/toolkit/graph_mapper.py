@@ -14,27 +14,26 @@ structure (clusters, rankings). Both are useful; only one is ground truth.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple  # noqa: F401
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.adapters import CodebaseDomainAdapter, DomainAdapterRegistry
 from memory_os.core.storage import FileSystemMemoryStorage
 
-UTC = timezone.utc
 
 GOD_NODE_TOP_N = 8
 CLUSTER_TOP_N = 6
 
 
-def _resolve_dep_to_file(dep: str, all_files: List[str]) -> Optional[str]:
+def _resolve_dep_to_file(dep: str, all_files: list[str]) -> str | None:
     return CodebaseDomainAdapter().resolve_dependency_to_file(dep, all_files)
 
 
 def build_dependency_graph(
-    items: List[Dict[str, Any]],
-) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
+    items: list[dict[str, Any]],
+) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     """
     Returns:
         forward: file -> set of files it imports
@@ -44,24 +43,24 @@ def build_dependency_graph(
 
 
 def compute_god_nodes(
-    reverse: Dict[str, Set[str]],
-    items: List[Dict[str, Any]],
+    reverse: dict[str, set[str]],
+    items: list[dict[str, Any]],
     top_n: int = GOD_NODE_TOP_N,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     return CodebaseDomainAdapter().compute_god_nodes(reverse, items, top_n=top_n)
 
 
 def compute_clusters(
-    items: List[Dict[str, Any]],
-    forward: Dict[str, Set[str]],
+    items: list[dict[str, Any]],
+    forward: dict[str, set[str]],
     top_n: int = CLUSTER_TOP_N,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     return CodebaseDomainAdapter().compute_clusters(items, forward, top_n=top_n)
 
 
 def build_markdown(
-    god_nodes: List[Dict[str, Any]],
-    clusters: List[Dict[str, Any]],
+    god_nodes: list[dict[str, Any]],
+    clusters: list[dict[str, Any]],
     generated_at: str,
     total_files: int,
 ) -> str:
@@ -127,8 +126,8 @@ def build_markdown(
 class GraphMapper:
     def __init__(
         self,
-        config: Optional[MemoryOSConfig] = None,
-        domain_adapters: Optional[DomainAdapterRegistry] = None,
+        config: MemoryOSConfig | None = None,
+        domain_adapters: DomainAdapterRegistry | None = None,
     ):
         self.config = config or MemoryOSConfig()
         self.storage = FileSystemMemoryStorage()
@@ -137,7 +136,7 @@ class GraphMapper:
         if not isinstance(self.codebase_adapter, CodebaseDomainAdapter):
             raise TypeError("codebase domain adapter must be a CodebaseDomainAdapter")
 
-    def run(self, emit_nodes: bool = False) -> Dict[str, Any]:
+    def run(self, emit_nodes: bool = False) -> dict[str, Any]:
         snapshot_path = self.config.snapshot_file
         if not snapshot_path.exists():
             return {
@@ -175,7 +174,7 @@ class GraphMapper:
             "total_files": len(items),
         }
 
-    def _emit_cluster_nodes(self, clusters: List[Dict[str, Any]], generated_at: str) -> None:
+    def _emit_cluster_nodes(self, clusters: list[dict[str, Any]], generated_at: str) -> None:
         """Emit module_cluster MemoryNodes and contains edges.
 
         Each cluster → MemoryNode with type=module_cluster.
@@ -206,7 +205,7 @@ class GraphMapper:
         # cluster files.
         edges_path = self.config.memory_dir / "edges.jsonl"
         existing_edges = self.storage.load_jsonl(edges_path) if edges_path.exists() else []
-        existing_edge_pairs: Set[Tuple[str, str]] = {
+        existing_edge_pairs: set[tuple[str, str]] = {
             (e["source"], e["target"]) for e in existing_edges
         }
         all_nodes = existing + new_nodes

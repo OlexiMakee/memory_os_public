@@ -1,7 +1,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.storage import FileSystemMemoryStorage
@@ -11,7 +11,7 @@ from memory_os.toolkit.spec_workflow import SpecManager
 
 DOMAIN = "spec_workflow"
 
-def sync_specs_to_memory(config: MemoryOSConfig) -> Dict[str, Any]:
+def sync_specs_to_memory(config: MemoryOSConfig) -> dict[str, Any]:
     repo = MemoryRepository(FileSystemMemoryStorage(), config)
     all_nodes = repo.get_local_nodes()
     
@@ -23,8 +23,8 @@ def sync_specs_to_memory(config: MemoryOSConfig) -> Dict[str, Any]:
     manager = SpecManager(config.root_dir)
     features = manager.list_features()
     
-    new_nodes: List[MemoryNode] = []
-    new_edges: List[MemoryEdge] = []
+    new_nodes: list[MemoryNode] = []
+    new_edges: list[MemoryEdge] = []
     
     total_features = 0
     total_requirements = 0

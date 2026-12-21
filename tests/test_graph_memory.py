@@ -7,7 +7,7 @@ Run with:
 """
 import json
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -33,7 +33,6 @@ from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.core.core import MemoryOS
 from memory_os.modules.validator import VALID_EDGE_TYPES
 
-UTC = timezone.utc
 
 
 # ---------------------------------------------------------------------------

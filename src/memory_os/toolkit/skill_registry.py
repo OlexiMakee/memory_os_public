@@ -8,7 +8,8 @@ import re
 import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any
+from collections.abc import Iterable
 
 MAX_SKILL_NAME_LENGTH = 64
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -34,9 +35,9 @@ class SkillRegistryError(ValueError):
 class SkillFrontmatter:
     name: str
     description: str
-    license: Optional[str] = None
-    compatibility: Optional[str] = None
-    allowed_tools: Optional[List[str]] = None
+    license: str | None = None
+    compatibility: str | None = None
+    allowed_tools: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -45,8 +46,8 @@ class SkillSpec:
     path: Path
     instructions: str
     disclosure_level: int = DISCLOSURE_METADATA
-    resource_files: Optional[Dict[str, List[str]]] = None
-    remote_source: Optional[Dict[str, str]] = None
+    resource_files: dict[str, list[str]] | None = None
+    remote_source: dict[str, str] | None = None
 
     @property
     def name(self) -> str:
@@ -56,12 +57,12 @@ class SkillSpec:
     def description(self) -> str:
         return self.frontmatter.description
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["path"] = str(self.path)
         return data
 
-    def with_instructions(self) -> "SkillSpec":
+    def with_instructions(self) -> SkillSpec:
         return SkillSpec(
             frontmatter=self.frontmatter,
             path=self.path,
@@ -71,7 +72,7 @@ class SkillSpec:
             remote_source=self.remote_source,
         )
 
-    def with_resources(self) -> "SkillSpec":
+    def with_resources(self) -> SkillSpec:
         return SkillSpec(
             frontmatter=self.frontmatter,
             path=self.path,
@@ -110,12 +111,12 @@ def _parse_scalar_or_inline_list(value: str) -> Any:
     return value
 
 
-def parse_frontmatter(text: str) -> Tuple[Dict[str, Any], str]:
+def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         raise SkillRegistryError("SKILL.md must start with YAML frontmatter")
 
-    close_idx: Optional[int] = None
+    close_idx: int | None = None
     for idx, line in enumerate(lines[1:], start=1):
         if line.strip() == "---":
             close_idx = idx
@@ -123,8 +124,8 @@ def parse_frontmatter(text: str) -> Tuple[Dict[str, Any], str]:
     if close_idx is None:
         raise SkillRegistryError("SKILL.md is missing closing frontmatter delimiter")
 
-    frontmatter: Dict[str, Any] = {}
-    current_list_key: Optional[str] = None
+    frontmatter: dict[str, Any] = {}
+    current_list_key: str | None = None
     for raw_line in lines[1:close_idx]:
         if not raw_line.strip() or raw_line.lstrip().startswith("#"):
             continue
@@ -150,7 +151,7 @@ def parse_frontmatter(text: str) -> Tuple[Dict[str, Any], str]:
     return frontmatter, body
 
 
-def _string_list(value: Any) -> Optional[List[str]]:
+def _string_list(value: Any) -> list[str] | None:
     if value is None:
         return None
     if isinstance(value, list):
@@ -163,7 +164,7 @@ def _string_list(value: Any) -> Optional[List[str]]:
     return [part.strip() for part in text.split() if part.strip()]
 
 
-def load_source_toml(skill_dir: Path) -> Optional[Dict[str, str]]:
+def load_source_toml(skill_dir: Path) -> dict[str, str] | None:
     source_path = skill_dir / "SOURCE.toml"
     if not source_path.exists():
         return None
@@ -227,21 +228,21 @@ def load_skill(skill_dir: Path) -> SkillSpec:
     return SkillSpec(frontmatter=fm, path=skill_dir, instructions=body, remote_source=remote_source)
 
 
-def discover_skills(root: Path, skills_dir: str = "skills") -> List[SkillSpec]:
+def discover_skills(root: Path, skills_dir: str = "skills") -> list[SkillSpec]:
     base = root / skills_dir
     if not base.exists():
         return []
-    skills: List[SkillSpec] = []
+    skills: list[SkillSpec] = []
     for child in sorted(base.iterdir(), key=lambda p: p.name):
         if child.is_dir() and (child / "SKILL.md").exists():
             skills.append(load_skill(child))
     return skills
 
 
-def validate_skills(root: Path, skills_dir: str = "skills") -> Dict[str, Any]:
+def validate_skills(root: Path, skills_dir: str = "skills") -> dict[str, Any]:
     base = root / skills_dir
-    errors: List[str] = []
-    skills: List[Dict[str, Any]] = []
+    errors: list[str] = []
+    skills: list[dict[str, Any]] = []
     if not base.exists():
         return {"ok": False, "skills": [], "errors": [f"{skills_dir}/ not found"]}
 
@@ -257,8 +258,8 @@ def validate_skills(root: Path, skills_dir: str = "skills") -> Dict[str, Any]:
     return {"ok": not errors, "skills": skills, "errors": errors}
 
 
-def catalog_resources(skill_dir: Path) -> Dict[str, List[str]]:
-    resources: Dict[str, List[str]] = {}
+def catalog_resources(skill_dir: Path) -> dict[str, list[str]]:
+    resources: dict[str, list[str]] = {}
     for dirname in ("scripts", "references", "assets", "agents", "commands", "mcp"):
         directory = skill_dir / dirname
         if not directory.exists():
@@ -300,7 +301,7 @@ def _hash_skill_dir(skill_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def _ignore_copy(_directory: str, names: Iterable[str]) -> List[str]:
+def _ignore_copy(_directory: str, names: Iterable[str]) -> list[str]:
     ignored = {".DS_Store", "__pycache__"}
     return [name for name in names if name in ignored]
 
@@ -318,13 +319,13 @@ def sync_skills(
     agents: Iterable[str],
     skills_dir: str = "skills",
     dry_run: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     report = validate_skills(root, skills_dir=skills_dir)
     if not report["ok"]:
         return {"ok": False, "actions": [], "errors": report["errors"]}
 
     skills = discover_skills(root, skills_dir=skills_dir)
-    actions: List[Dict[str, Any]] = []
+    actions: list[dict[str, Any]] = []
     
     # Read existing lock to preserve synced_agent_dirs
     lock_path = root / "memory" / "skills.lock.json"
@@ -399,7 +400,7 @@ def sync_skills(
     return {"ok": True, "actions": actions, "errors": []}
 
 
-def inject_skills_into_agents_md(root: Path, skills: List[SkillSpec]) -> None:
+def inject_skills_into_agents_md(root: Path, skills: list[SkillSpec]) -> None:
     agents_md_path = root / "AGENTS.md"
     if not agents_md_path.exists():
         return
@@ -431,7 +432,7 @@ def inject_skills_into_agents_md(root: Path, skills: List[SkillSpec]) -> None:
     agents_md_path.write_text(new_content, encoding="utf-8")
 
 
-def write_skills_lock(root: Path, skills_dir: str = "skills") -> Dict[str, Any]:
+def write_skills_lock(root: Path, skills_dir: str = "skills") -> dict[str, Any]:
     report = validate_skills(root, skills_dir=skills_dir)
     if not report["ok"]:
         return {"ok": False, "errors": report["errors"]}
@@ -479,7 +480,7 @@ def write_skills_lock(root: Path, skills_dir: str = "skills") -> Dict[str, Any]:
     return {"ok": True, "skills": skills_dict, "errors": []}
 
 
-def refresh_skill(root: Path, skill_name: str, skills_dir: str = "skills") -> Dict[str, Any]:
+def refresh_skill(root: Path, skill_name: str, skills_dir: str = "skills") -> dict[str, Any]:
     import subprocess
     import tempfile
     
@@ -580,7 +581,7 @@ def refresh_skill(root: Path, skill_name: str, skills_dir: str = "skills") -> Di
         }
 
 
-def refresh_all_skills(root: Path, skills_dir: str = "skills") -> Dict[str, Any]:
+def refresh_all_skills(root: Path, skills_dir: str = "skills") -> dict[str, Any]:
     base = root / skills_dir
     if not base.exists():
         return {"ok": True, "refreshed": {}, "errors": []}

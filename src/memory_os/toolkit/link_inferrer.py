@@ -25,8 +25,7 @@ import re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-from functools import lru_cache
-from typing import Dict, FrozenSet, List, Optional, Set, Tuple
+from functools import lru_cache, cache
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.logger import get_logger
@@ -67,7 +66,7 @@ Schema:
 # Stage 0 helpers — tokenizer, BM25, edge-type patterns
 # ---------------------------------------------------------------------------
 
-_STOPWORDS: Set[str] = {
+_STOPWORDS: set[str] = {
     "this", "that", "with", "from", "have", "will", "been", "into",
     "more", "some", "when", "what", "which", "then", "than", "also",
     "each", "they", "their", "there", "about", "after", "where",
@@ -76,7 +75,7 @@ _STOPWORDS: Set[str] = {
     "node", "edge", "memory", "agent",
 }
 
-_GENERIC_TAGS: Set[str] = {
+_GENERIC_TAGS: set[str] = {
     "agent_comm", "task_assign", "status_report", "direct",
     *KNOWN_AGENTS, "telegram",
 }
@@ -95,7 +94,7 @@ def _is_linkable_node(node: dict) -> bool:
         and not str(node.get("id", "")).startswith("comm:")
     )
 
-def _inventory_node_role(node: Optional[dict]) -> str:
+def _inventory_node_role(node: dict | None) -> str:
     if not node:
         return ""
     node_id = str(node.get("id", "")).lower()
@@ -121,8 +120,8 @@ def _inventory_node_role(node: Optional[dict]) -> str:
 
 def _is_low_value_inventory_cooccurrence(
     edge_type: str,
-    source_node: Optional[dict],
-    target_node: Optional[dict],
+    source_node: dict | None,
+    target_node: dict | None,
     reason: str,
 ) -> bool:
     if edge_type != "depends_on":
@@ -142,11 +141,11 @@ def _is_code_inventory(node: dict) -> bool:
     return str(node.get("id", "")).startswith(_CODE_INVENTORY_PREFIXES)
 
 
-def _evidence_paths(node: dict) -> Set[str]:
+def _evidence_paths(node: dict) -> set[str]:
     return {_EVIDENCE_LINE_SUFFIX.sub("", str(ev)).strip().lstrip("./") for ev in node.get("evidence") or [] if ev}
 
 
-def _is_unanchored_code_link(edge: MemoryEdge, nodes_by_id: Dict[str, dict]) -> bool:
+def _is_unanchored_code_link(edge: MemoryEdge, nodes_by_id: dict[str, dict]) -> bool:
     """Knowledge node <-> code inventory node with no shared evidence file: co-occurrence noise."""
     source, target = nodes_by_id.get(edge.source), nodes_by_id.get(edge.target)
     if not source or not target:
@@ -156,7 +155,7 @@ def _is_unanchored_code_link(edge: MemoryEdge, nodes_by_id: Dict[str, dict]) -> 
     return not (_evidence_paths(source) & _evidence_paths(target))
 
 
-def _tokenize(text: str) -> List[str]:
+def _tokenize(text: str) -> list[str]:
     """Lowercase words ≥4 chars, minus stopwords. Shared by all Stage-0 methods."""
     words = re.findall(r"[a-zа-яіїєёa-z]{4,}", text.lower())
     return [w for w in words if w not in _STOPWORDS]
@@ -170,13 +169,13 @@ class _BM25:
     k1 = 1.5
     b   = 0.75
 
-    def __init__(self, corpus: List[List[str]]):
+    def __init__(self, corpus: list[list[str]]):
         self.N = len(corpus)
         self.avgdl = sum(len(d) for d in corpus) / max(self.N, 1)
-        self.df: Dict[str, int] = defaultdict(int)
-        self.tf: List[Dict[str, int]] = []
+        self.df: dict[str, int] = defaultdict(int)
+        self.tf: list[dict[str, int]] = []
         for doc in corpus:
-            freq: Dict[str, int] = defaultdict(int)
+            freq: dict[str, int] = defaultdict(int)
             for tok in doc:
                 freq[tok] += 1
             self.tf.append(dict(freq))
@@ -195,7 +194,7 @@ class _BM25:
         cached = self._idf.get(tok)
         return cached if cached is not None else self._compute_idf(0)
 
-    def score(self, doc_idx: int, query_tokens: List[str]) -> float:
+    def score(self, doc_idx: int, query_tokens: list[str]) -> float:
         tf_d = self.tf[doc_idx]
         norm = self._norm[doc_idx]
         s = 0.0
@@ -207,8 +206,8 @@ class _BM25:
         return s
 
 
-def _build_inverted(tokenized: List[List[str]]) -> Dict[str, List[int]]:
-    inv: Dict[str, List[int]] = defaultdict(list)
+def _build_inverted(tokenized: list[list[str]]) -> dict[str, list[int]]:
+    inv: dict[str, list[int]] = defaultdict(list)
     for i, tokens in enumerate(tokenized):
         for tok in set(tokens):
             inv[tok].append(i)
@@ -268,7 +267,7 @@ def _edge_protocol_level(edge_type: str) -> int:
     )
 
 
-def _parse_ts(freshness: str) -> Optional[float]:
+def _parse_ts(freshness: str) -> float | None:
     """Try common ISO-ish formats; return None if unparseable."""
     for fmt in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
         try:
@@ -283,12 +282,12 @@ def _parse_ts(freshness: str) -> Optional[float]:
 # ---------------------------------------------------------------------------
 
 def infer_bm25(
-    nodes: List[dict],
-    existing_pairs: Set[Tuple[str, str]],
+    nodes: list[dict],
+    existing_pairs: set[tuple[str, str]],
     top_k: int = 5,
     min_score: float = 1.5,
-    focus_ids: Optional[Set[str]] = None,
-) -> List[MemoryEdge]:
+    focus_ids: set[str] | None = None,
+) -> list[MemoryEdge]:
     """
     BM25 text similarity via inverted index.
     O(n·k·d) instead of O(n²) — scales to thousands of nodes without heat.
@@ -304,7 +303,7 @@ def infer_bm25(
     inv  = _build_inverted(tokenized)
     focus_idxs = {i for i, n in enumerate(nodes) if n["id"] in focus_ids} if focus_ids else set()
 
-    best: Dict[Tuple[str, str], Tuple[float, MemoryEdge]] = {}
+    best: dict[tuple[str, str], tuple[float, MemoryEdge]] = {}
 
     for i, node_a in enumerate(nodes):
         # Scoped runs rank only from the focus side (the focus node's own top_k),
@@ -317,7 +316,7 @@ def infer_bm25(
             continue
 
         # Candidate indices from inverted index only (skip full O(n) scan)
-        candidate_idxs: Set[int] = set()
+        candidate_idxs: set[int] = set()
         for tok in qtoks:
             for idx in inv.get(tok, []):
                 if idx != i:
@@ -336,7 +335,7 @@ def infer_bm25(
             src, tgt = node_a["id"], node_b["id"]
             if (src, tgt) in existing_pairs or (tgt, src) in existing_pairs:
                 continue
-            canonical: Tuple[str, str] = tuple(sorted([src, tgt]))  # type: ignore[assignment]
+            canonical: tuple[str, str] = tuple(sorted([src, tgt]))  # type: ignore[assignment]
             if canonical in best and best[canonical][0] >= score:
                 continue
             etype = _infer_edge_type(node_a.get("summary", ""), src, tgt)
@@ -356,15 +355,15 @@ def infer_bm25(
 
 
 def infer_structural(
-    nodes: List[dict],
-    existing_pairs: Set[Tuple[str, str]],
-    focus_ids: Optional[Set[str]] = None,
-) -> List[MemoryEdge]:
+    nodes: list[dict],
+    existing_pairs: set[tuple[str, str]],
+    focus_ids: set[str] | None = None,
+) -> list[MemoryEdge]:
     """
     ID-hierarchy edges: if B's ID segments are a strict prefix of A's ID segments,
     B contains A.  e.g.  feature.auth  →contains→  feature.auth.login
     """
-    edges: List[MemoryEdge] = []
+    edges: list[MemoryEdge] = []
     sep = re.compile(r"[._\-/]")
 
     parts_map = {n["id"]: sep.split(n["id"]) for n in nodes}
@@ -393,17 +392,17 @@ def infer_structural(
 
 
 def infer_tags(
-    nodes: List[dict],
-    existing_pairs: Set[Tuple[str, str]],
+    nodes: list[dict],
+    existing_pairs: set[tuple[str, str]],
     min_shared: int = 2,
-    focus_ids: Optional[Set[str]] = None,
-) -> List[MemoryEdge]:
+    focus_ids: set[str] | None = None,
+) -> list[MemoryEdge]:
     """
     Tag co-occurrence: nodes sharing ≥min_shared tags are topically related.
     Uses co_tagged edge type (tags are already specific, so 1 shared tag is enough).
     """
-    edges: List[MemoryEdge] = []
-    tag_map: Dict[str, Set[str]] = {}
+    edges: list[MemoryEdge] = []
+    tag_map: dict[str, set[str]] = {}
     for n in nodes:
         tags = {
             t.lower()
@@ -412,7 +411,7 @@ def infer_tags(
         }
         tag_map[n["id"]] = tags
 
-    seen: Set[Tuple[str, str]] = set()
+    seen: set[tuple[str, str]] = set()
     for i, node_a in enumerate(nodes):
         ta = tag_map[node_a["id"]]
         if not ta:
@@ -425,7 +424,7 @@ def infer_tags(
             if len(shared) < min_shared:
                 continue
             src, tgt = node_a["id"], node_b["id"]
-            canonical: Tuple[str, str] = tuple(sorted([src, tgt]))  # type: ignore[assignment]
+            canonical: tuple[str, str] = tuple(sorted([src, tgt]))  # type: ignore[assignment]
             if canonical in seen:
                 continue
             if (src, tgt) in existing_pairs or (tgt, src) in existing_pairs:
@@ -443,9 +442,9 @@ def infer_tags(
     return edges
 
 
-def _limit_edges_by_degree(edges: List[MemoryEdge], max_edges_per_node: int) -> List[MemoryEdge]:
-    degree: Dict[str, int] = defaultdict(int)
-    selected: List[MemoryEdge] = []
+def _limit_edges_by_degree(edges: list[MemoryEdge], max_edges_per_node: int) -> list[MemoryEdge]:
+    degree: dict[str, int] = defaultdict(int)
+    selected: list[MemoryEdge] = []
     for edge in sorted(edges, key=lambda item: item.confidence, reverse=True):
         if degree[edge.source] >= max_edges_per_node or degree[edge.target] >= max_edges_per_node:
             continue
@@ -456,11 +455,11 @@ def _limit_edges_by_degree(edges: List[MemoryEdge], max_edges_per_node: int) -> 
 
 
 def infer_temporal(
-    nodes: List[dict],
-    existing_pairs: Set[Tuple[str, str]],
+    nodes: list[dict],
+    existing_pairs: set[tuple[str, str]],
     window_hours: float = 48.0,
     min_bm25: float = 0.5,
-) -> List[MemoryEdge]:
+) -> list[MemoryEdge]:
     """
     Temporal proximity: nodes created within window_hours that also share
     BM25 similarity above min_bm25 are likely co_created.
@@ -469,7 +468,7 @@ def infer_temporal(
     window_secs = window_hours * 3600
 
     # Only process nodes with parseable timestamps
-    timed: List[Tuple[float, dict]] = []
+    timed: list[tuple[float, dict]] = []
     for n in nodes:
         ts = _parse_ts(n.get("freshness", ""))
         if ts is not None:
@@ -485,8 +484,8 @@ def infer_temporal(
     tokenized   = [_tokenize(n.get("summary", "")) for n in timed_nodes]
     bm25        = _BM25(tokenized)
 
-    edges: List[MemoryEdge] = []
-    seen: Set[Tuple[str, str]] = set()
+    edges: list[MemoryEdge] = []
+    seen: set[tuple[str, str]] = set()
 
     for i, (ts_a, node_a) in enumerate(timed):
         for j in range(i + 1, len(timed)):
@@ -494,7 +493,7 @@ def infer_temporal(
             if ts_b - ts_a > window_secs:
                 break  # sorted by time — no need to look further
             src, tgt = node_a["id"], node_b["id"]
-            canonical: Tuple[str, str] = tuple(sorted([src, tgt]))  # type: ignore[assignment]
+            canonical: tuple[str, str] = tuple(sorted([src, tgt]))  # type: ignore[assignment]
             if canonical in seen:
                 continue
             if (src, tgt) in existing_pairs or (tgt, src) in existing_pairs:
@@ -521,12 +520,12 @@ def infer_temporal(
 # ---------------------------------------------------------------------------
 
 def infer_embeddings(
-    nodes: List[dict],
-    existing_pairs: Set[Tuple[str, str]],
+    nodes: list[dict],
+    existing_pairs: set[tuple[str, str]],
     config=None,
     top_k: int = 5,
     min_cosine: float = 0.75,
-) -> List[MemoryEdge]:
+) -> list[MemoryEdge]:
     """
     Stage 1: local embedding similarity via Ollama nomic-embed-text.
 
@@ -552,9 +551,9 @@ def infer_embeddings(
 # ---------------------------------------------------------------------------
 
 def refine_edge_types_lm(
-    edges: List[MemoryEdge],
-    nodes_by_id: Optional[Dict[str, dict]] = None,
-) -> List[MemoryEdge]:
+    edges: list[MemoryEdge],
+    nodes_by_id: dict[str, dict] | None = None,
+) -> list[MemoryEdge]:
     """Stage 2: reclassify generic depends_on edges using llama-server constrained decoding.
 
     Uses the action llama-server (LLAMA_SERVER_URL) with a JSON schema constraint
@@ -578,7 +577,7 @@ def refine_edge_types_lm(
     if not url:
         return edges
 
-    _EDGE_TYPE_SCHEMA: Dict[str, Any] = {
+    _EDGE_TYPE_SCHEMA: dict[str, Any] = {
         "type": "object",
         "properties": {
             "type": {
@@ -592,7 +591,7 @@ def refine_edge_types_lm(
         "required": ["type"],
     }
 
-    refined: List[MemoryEdge] = []
+    refined: list[MemoryEdge] = []
     for edge in edges:
         if edge.type != "depends_on":
             refined.append(edge)
@@ -637,16 +636,16 @@ def refine_edge_types_lm(
 # ---------------------------------------------------------------------------
 
 def infer_llm(
-    nodes: List[dict],
-    existing_pairs: Set[Tuple[str, str]],
-    provider: Optional[str] = None,
-    model: Optional[str] = None,
+    nodes: list[dict],
+    existing_pairs: set[tuple[str, str]],
+    provider: str | None = None,
+    model: str | None = None,
     batch_size: int = 60,
-) -> List[MemoryEdge]:
+) -> list[MemoryEdge]:
     """Return candidate edges via LLM semantic analysis."""
     from memory_os.core.llm_service import _call_llm_direct
 
-    all_edges: List[MemoryEdge] = []
+    all_edges: list[MemoryEdge] = []
 
     def _node_line(n: dict) -> str:
         summary = n["summary"][:200].replace("\n", " ")
@@ -724,8 +723,8 @@ def infer_llm(
 # Legacy text-matching (kept for --method text backward compatibility)
 # ---------------------------------------------------------------------------
 
-@lru_cache(maxsize=None)
-def _id_keywords(node_id: str) -> FrozenSet[str]:
+@cache
+def _id_keywords(node_id: str) -> frozenset[str]:
     parts = re.split(r"[._\-/]", node_id.lower())
     skip = {
         "notion", "page", "home", "entry", "database", "status", "verified", "fact",
@@ -737,10 +736,10 @@ def _id_keywords(node_id: str) -> FrozenSet[str]:
     return frozenset(p for p in parts if len(p) >= 5 and p not in skip)
 
 
-_KEYWORD_PATTERNS: Dict[str, "re.Pattern[str]"] = {}
+_KEYWORD_PATTERNS: dict[str, re.Pattern[str]] = {}
 
 
-def _keyword_pattern(kw: str) -> "re.Pattern[str]":
+def _keyword_pattern(kw: str) -> re.Pattern[str]:
     # Explicit cache: graphs have thousands of keywords, far past re's internal 512-entry cache.
     pattern = _KEYWORD_PATTERNS.get(kw)
     if pattern is None:
@@ -757,7 +756,7 @@ def _text_score(node_a: dict, node_b: dict) -> float:
     return hits / len(id_kw_b)
 
 
-def _scored_pairs(nodes: List[dict], focus_ids: Optional[Set[str]]):
+def _scored_pairs(nodes: list[dict], focus_ids: set[str] | None):
     if not focus_ids:
         for a in nodes:
             for b in nodes:
@@ -774,16 +773,16 @@ def _scored_pairs(nodes: List[dict], focus_ids: Optional[Set[str]]):
 
 
 def infer_text(
-    nodes: List[dict],
-    existing_pairs: Set[Tuple[str, str]],
+    nodes: list[dict],
+    existing_pairs: set[tuple[str, str]],
     min_score: float = 0.3,
-    focus_ids: Optional[Set[str]] = None,
-) -> List[MemoryEdge]:
+    focus_ids: set[str] | None = None,
+) -> list[MemoryEdge]:
     """Legacy text/ID keyword matching. Kept for --method text compatibility.
 
     With focus_ids only pairs touching those nodes are scored: O(k*N).
     """
-    candidates: List[MemoryEdge] = []
+    candidates: list[MemoryEdge] = []
     for a, b in _scored_pairs(nodes, focus_ids):
         if a["id"] == b["id"] or (a["id"], b["id"]) in existing_pairs:
             continue
@@ -800,7 +799,7 @@ def infer_text(
             reason="text-match",
             origin="INFERRED",
         ))
-    seen: Dict[Tuple[str, str], MemoryEdge] = {}
+    seen: dict[tuple[str, str], MemoryEdge] = {}
     for e in candidates:
         key = tuple(sorted([e.source, e.target]))
         if key not in seen or e.confidence > seen[key].confidence:
@@ -821,7 +820,7 @@ class LinkInferrer:
         from memory_os.core.storage import FileSystemMemoryStorage
         self.repository = MemoryRepository(FileSystemMemoryStorage(), config)
 
-    def _load_nodes(self) -> List[dict]:
+    def _load_nodes(self) -> list[dict]:
         nodes = []
         if self.nodes_path.exists():
             with open(self.nodes_path, encoding="utf-8") as f:
@@ -831,8 +830,8 @@ class LinkInferrer:
                         nodes.append(json.loads(line))
         return nodes
 
-    def _load_existing_pairs(self) -> Set[Tuple[str, str]]:
-        pairs: Set[Tuple[str, str]] = set()
+    def _load_existing_pairs(self) -> set[tuple[str, str]]:
+        pairs: set[tuple[str, str]] = set()
         if self.edges_path.exists():
             with open(self.edges_path, encoding="utf-8") as f:
                 for line in f:
@@ -844,13 +843,13 @@ class LinkInferrer:
 
     def _write_edges(
         self,
-        edges: List[MemoryEdge],
-        existing_pairs: Set[Tuple[str, str]],
+        edges: list[MemoryEdge],
+        existing_pairs: set[tuple[str, str]],
         run_id: str,
         method: str = "",
     ) -> int:
         """All-or-nothing: one patch, one atomic edges.jsonl rewrite, tagged with run_id."""
-        batch: List[MemoryEdge] = []
+        batch: list[MemoryEdge] = []
         for e in edges:
             if (e.source, e.target) in existing_pairs:
                 continue
@@ -872,14 +871,14 @@ class LinkInferrer:
     def run(
         self,
         method: str = "cascade",
-        resource_mode: Optional[str] = None,
+        resource_mode: str | None = None,
         dry_run: bool = False,
         min_score: float = 0.3,
-        provider: Optional[str] = None,
-        model: Optional[str] = None,
+        provider: str | None = None,
+        model: str | None = None,
         batch_size: int = 60,
-        exclude_types: Optional[Set[str]] = None,
-        focus_nodes: Optional[List[str]] = None,
+        exclude_types: set[str] | None = None,
+        focus_nodes: list[str] | None = None,
         keep_code_links: bool = False,
     ) -> int:
         # resource_mode: CLI flag > config value > default "normal"
@@ -890,7 +889,7 @@ class LinkInferrer:
             print("No nodes found in memory/nodes.jsonl")
             return 1
 
-        focus_ids: Set[str] = set(focus_nodes or [])
+        focus_ids: set[str] = set(focus_nodes or [])
         unknown = sorted(focus_ids - {n["id"] for n in nodes})
         if unknown:
             print(f"Unknown node id(s) for --node: {', '.join(unknown)}")
@@ -911,7 +910,7 @@ class LinkInferrer:
         if focus_ids:
             print(f"Scoped to {len(focus_ids)} node(s): only edges incident to them are proposed.")
 
-        all_candidates: List[MemoryEdge] = []
+        all_candidates: list[MemoryEdge] = []
 
         # ── Cascade (new default) ────────────────────────────────────────────
         if method == "cascade":
@@ -958,7 +957,7 @@ class LinkInferrer:
 
             # Stage 3: cloud LLM on nodes that Stage 0+1+2 left unlinked
             if rmode != "quiet":
-                linked_ids: Set[str] = set()
+                linked_ids: set[str] = set()
                 for e in all_candidates:
                     linked_ids.add(e.source)
                     linked_ids.add(e.target)
@@ -1005,7 +1004,7 @@ class LinkInferrer:
                 existing_pairs.add((e.source, e.target))
                 existing_pairs.add((e.target, e.source))
 
-            text_connected: Set[str] = set()
+            text_connected: set[str] = set()
             for e in all_candidates:
                 text_connected.add(e.source)
                 text_connected.add(e.target)
@@ -1025,7 +1024,7 @@ class LinkInferrer:
             all_candidates.extend(llm_edges)
 
         # ── Deduplicate final candidates ─────────────────────────────────────
-        seen: Dict[Tuple[str, str], MemoryEdge] = {}
+        seen: dict[tuple[str, str], MemoryEdge] = {}
         for e in all_candidates:
             key = (e.source, e.target)
             if key not in seen or e.confidence > seen[key].confidence:

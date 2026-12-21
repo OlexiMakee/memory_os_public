@@ -1,12 +1,10 @@
 import argparse
 import json
 import sys
-from datetime import timezone
 from pathlib import Path
 
 from memory_os import MemoryOSConfig
 
-UTC = timezone.utc
 
 
 def cmd_idea(args: argparse.Namespace, config: MemoryOSConfig) -> int:

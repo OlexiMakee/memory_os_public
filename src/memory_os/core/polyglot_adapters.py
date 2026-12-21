@@ -7,7 +7,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from collections.abc import Iterable
 
 from memory_os.core.file_policy import classify_private_path, load_export_ignore_patterns
 from memory_os.core.patch import RelationPatch
@@ -16,20 +16,20 @@ from memory_os.core.toml_compat import load_toml_text
 
 MAX_INDEXABLE_FILE_BYTES = 1 * 1024 * 1024
 
-JS_TS_SUFFIXES: Set[str] = {".js", ".jsx", ".ts", ".tsx", ".mjs"}
-SQL_SUFFIXES: Set[str] = {".sql"}
-MARKDOWN_SUFFIXES: Set[str] = {".md"}
-CONFIG_SUFFIXES: Set[str] = {".toml", ".json"}
-POLYGLOT_SUFFIXES: Set[str] = {".py"} | JS_TS_SUFFIXES | SQL_SUFFIXES | MARKDOWN_SUFFIXES | CONFIG_SUFFIXES
+JS_TS_SUFFIXES: set[str] = {".js", ".jsx", ".ts", ".tsx", ".mjs"}
+SQL_SUFFIXES: set[str] = {".sql"}
+MARKDOWN_SUFFIXES: set[str] = {".md"}
+CONFIG_SUFFIXES: set[str] = {".toml", ".json"}
+POLYGLOT_SUFFIXES: set[str] = {".py"} | JS_TS_SUFFIXES | SQL_SUFFIXES | MARKDOWN_SUFFIXES | CONFIG_SUFFIXES
 
-DEFAULT_IGNORED_DIRS: Set[str] = {
+DEFAULT_IGNORED_DIRS: set[str] = {
     ".git", ".venv", "venv", "env", "node_modules", "__pycache__",
     "dist", "build", "memory", "agent_context", ".pytest_cache",
     ".mypy_cache", ".ruff_cache", "site-packages", "vendor",
     ".tox", ".eggs", ".next", ".nuxt", "target", "coverage",
 }
 
-DEFAULT_IGNORED_FILES: Set[str] = {
+DEFAULT_IGNORED_FILES: set[str] = {
     "memory_os.config.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
 }
 
@@ -102,7 +102,7 @@ def _edge_patch(
     )
 
 
-def _file_patch(uri: str, domain: str, protocol: int, label: str = "Code file") -> Tuple[str, RelationPatch]:
+def _file_patch(uri: str, domain: str, protocol: int, label: str = "Code file") -> tuple[str, RelationPatch]:
     file_id = f"file:{node_id_slug(uri)}"
     patch = RelationPatch(
         operation="upsert_node",
@@ -120,7 +120,7 @@ def _file_patch(uri: str, domain: str, protocol: int, label: str = "Code file") 
     return file_id, patch
 
 
-def _try_parse_js_ts_treesitter(content: str, suffix: str) -> Optional[Dict[str, List[str]]]:
+def _try_parse_js_ts_treesitter(content: str, suffix: str) -> dict[str, list[str]] | None:
     """Optional tree-sitter backend; returns None when unavailable."""
     try:
         import tree_sitter  # type: ignore[import-not-found]
@@ -136,10 +136,10 @@ def _try_parse_js_ts_treesitter(content: str, suffix: str) -> Optional[Dict[str,
     except (ImportError, AttributeError, TypeError, ValueError):
         return None
 
-    classes: List[str] = []
-    functions: List[str] = []
-    constants: List[str] = []
-    imports: List[str] = []
+    classes: list[str] = []
+    functions: list[str] = []
+    constants: list[str] = []
+    imports: list[str] = []
 
     stack = [tree.root_node]
     while stack:
@@ -172,7 +172,7 @@ def _try_parse_js_ts_treesitter(content: str, suffix: str) -> Optional[Dict[str,
     }
 
 
-def extract_js_ts_symbols(content: str, suffix: str) -> Dict[str, List[str]]:
+def extract_js_ts_symbols(content: str, suffix: str) -> dict[str, list[str]]:
     """Extract classes, functions, exported constants, and imports from JS/TS."""
     ts_result = _try_parse_js_ts_treesitter(content, suffix)
     if ts_result is not None:
@@ -180,7 +180,7 @@ def extract_js_ts_symbols(content: str, suffix: str) -> Dict[str, List[str]]:
 
     classes = sorted(set(_RE_JS_CLASS.findall(content)))
     functions = set(_RE_JS_FUNC.findall(content))
-    constants: Set[str] = set()
+    constants: set[str] = set()
     for name, rhs in _RE_JS_CONST.findall(content):
         if "=>" in rhs or rhs.strip().startswith("function"):
             functions.add(name)
@@ -195,12 +195,12 @@ def extract_js_ts_symbols(content: str, suffix: str) -> Dict[str, List[str]]:
     }
 
 
-def parse_js_ts_patches(resource_uri: str, content: str, protocol_level: int = 4) -> List[RelationPatch]:
+def parse_js_ts_patches(resource_uri: str, content: str, protocol_level: int = 4) -> list[RelationPatch]:
     suffix = Path(resource_uri).suffix.lower()
     symbols = extract_js_ts_symbols(content, suffix)
     reason = "polyglot:js_ts (EXTRACTED)"
     file_id, file_patch = _file_patch(resource_uri, "js_ts", protocol_level)
-    patches: List[RelationPatch] = [file_patch]
+    patches: list[RelationPatch] = [file_patch]
 
     for cls_name in symbols["classes"]:
         cid = f"class:{node_id_slug(f'{resource_uri}:{cls_name}')}"
@@ -225,11 +225,11 @@ def parse_js_ts_patches(resource_uri: str, content: str, protocol_level: int = 4
     return patches
 
 
-def parse_sql_patches(resource_uri: str, content: str, protocol_level: int = 4) -> List[RelationPatch]:
+def parse_sql_patches(resource_uri: str, content: str, protocol_level: int = 4) -> list[RelationPatch]:
     reason = "polyglot:sql (EXTRACTED)"
     file_id, file_patch = _file_patch(resource_uri, "sql", protocol_level, label="SQL file")
-    patches: List[RelationPatch] = [file_patch]
-    seen_tables: Set[str] = set()
+    patches: list[RelationPatch] = [file_patch]
+    seen_tables: set[str] = set()
 
     def _ensure_table(name: str) -> str:
         tid = f"table:{node_id_slug(name.lower())}"
@@ -256,13 +256,13 @@ def parse_sql_patches(resource_uri: str, content: str, protocol_level: int = 4) 
     return patches
 
 
-def _normalize_md_target(resource_uri: str, raw_target: str) -> Optional[str]:
+def _normalize_md_target(resource_uri: str, raw_target: str) -> str | None:
     target = raw_target.split("#", 1)[0].split("?", 1)[0].strip()
     if not target or target.startswith(("http://", "https://", "mailto:", "javascript:", "/")):
         return None
     parent = Path(resource_uri).parent
     combined = (parent / target).as_posix()
-    parts: List[str] = []
+    parts: list[str] = []
     for part in combined.split("/"):
         if part in {"", "."}:
             continue
@@ -276,9 +276,9 @@ def _normalize_md_target(resource_uri: str, raw_target: str) -> Optional[str]:
     return "/".join(parts) if parts else None
 
 
-def parse_markdown_patches(resource_uri: str, content: str, protocol_level: int = 4) -> List[RelationPatch]:
-    headings: List[str] = []
-    links: List[str] = []
+def parse_markdown_patches(resource_uri: str, content: str, protocol_level: int = 4) -> list[RelationPatch]:
+    headings: list[str] = []
+    links: list[str] = []
     in_fence = False
     for line in content.splitlines():
         if line.strip().startswith("```"):
@@ -299,7 +299,7 @@ def parse_markdown_patches(resource_uri: str, content: str, protocol_level: int 
 
     reason = "polyglot:markdown (EXTRACTED)"
     file_id, file_patch = _file_patch(resource_uri, "markdown", protocol_level, label="Markdown doc")
-    patches: List[RelationPatch] = [file_patch]
+    patches: list[RelationPatch] = [file_patch]
 
     for heading in dict.fromkeys(headings[:40]):
         sid = f"section:{node_id_slug(f'{resource_uri}:{heading}')}"
@@ -315,7 +315,7 @@ def parse_markdown_patches(resource_uri: str, content: str, protocol_level: int 
     return patches
 
 
-def parse_config_patches(resource_uri: str, content: str, protocol_level: int = 4) -> List[RelationPatch]:
+def parse_config_patches(resource_uri: str, content: str, protocol_level: int = 4) -> list[RelationPatch]:
     suffix = Path(resource_uri).suffix.lower()
     try:
         parsed = load_toml_text(content) if suffix == ".toml" else json.loads(content)
@@ -326,7 +326,7 @@ def parse_config_patches(resource_uri: str, content: str, protocol_level: int = 
 
     reason = f"polyglot:{suffix.lstrip('.')} (EXTRACTED)"
     file_id, file_patch = _file_patch(resource_uri, "config", protocol_level, label="Config file")
-    patches: List[RelationPatch] = [file_patch]
+    patches: list[RelationPatch] = [file_patch]
 
     for key in list(parsed.keys())[:50]:
         key_str = str(key)
@@ -337,7 +337,7 @@ def parse_config_patches(resource_uri: str, content: str, protocol_level: int = 
     return patches
 
 
-def parse_polyglot_patches(resource_uri: str, content: str, protocol_level: int = 4) -> List[RelationPatch]:
+def parse_polyglot_patches(resource_uri: str, content: str, protocol_level: int = 4) -> list[RelationPatch]:
     suffix = Path(resource_uri).suffix.lower()
     if suffix in JS_TS_SUFFIXES:
         return parse_js_ts_patches(resource_uri, content, protocol_level=protocol_level)
@@ -350,7 +350,7 @@ def parse_polyglot_patches(resource_uri: str, content: str, protocol_level: int 
     return []
 
 
-def load_gitignore_patterns(project_root: Path) -> List[str]:
+def load_gitignore_patterns(project_root: Path) -> list[str]:
     gitignore = project_root / ".gitignore"
     if not gitignore.is_file():
         return []
@@ -358,7 +358,7 @@ def load_gitignore_patterns(project_root: Path) -> List[str]:
         lines = gitignore.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
         return []
-    patterns: List[str] = []
+    patterns: list[str] = []
     for raw in lines:
         line = raw.strip()
         if not line or line.startswith("#") or line.startswith("!"):
@@ -369,7 +369,7 @@ def load_gitignore_patterns(project_root: Path) -> List[str]:
     return patterns
 
 
-def _is_ignored_dir(dirname: str, rel_posix: str, gitignore_patterns: Optional[List[str]] = None) -> bool:
+def _is_ignored_dir(dirname: str, rel_posix: str, gitignore_patterns: list[str] | None = None) -> bool:
     low = dirname.lower()
     if low in DEFAULT_IGNORED_DIRS or low.startswith("venv") or low.endswith(".egg-info"):
         return True
@@ -379,7 +379,7 @@ def _is_ignored_dir(dirname: str, rel_posix: str, gitignore_patterns: Optional[L
     return False
 
 
-def is_ignored_path(rel_path: Path, gitignore_patterns: Optional[List[str]] = None) -> bool:
+def is_ignored_path(rel_path: Path, gitignore_patterns: list[str] | None = None) -> bool:
     parts = rel_path.parts
     for idx, part in enumerate(parts[:-1]):
         if _is_ignored_dir(part, "/".join(parts[: idx + 1]), gitignore_patterns):
@@ -411,18 +411,18 @@ def is_safe_indexable_file(path: Path, max_bytes: int = MAX_INDEXABLE_FILE_BYTES
 def collect_project_files(
     source_root: Path,
     project_root: Path,
-    suffixes: Optional[Iterable[str]] = None,
-) -> List[Path]:
+    suffixes: Iterable[str] | None = None,
+) -> list[Path]:
     allowed_suffixes = {s.lower() for s in (suffixes or POLYGLOT_SUFFIXES)}
     resolved_root = project_root.resolve()
     resolved_source = source_root.resolve()
     gitignore_patterns = load_gitignore_patterns(resolved_root)
     export_ignore = load_export_ignore_patterns(resolved_root)
-    collected: List[Path] = []
+    collected: list[Path] = []
 
     for dirpath, dirnames, filenames in os.walk(resolved_source, followlinks=False):
         cur_dir = Path(dirpath)
-        kept_dirs: List[str] = []
+        kept_dirs: list[str] = []
         for dname in sorted(dirnames):
             cand = cur_dir / dname
             if cand.is_symlink():

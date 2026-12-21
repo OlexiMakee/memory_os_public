@@ -9,7 +9,6 @@ import logging
 import signal
 import json
 from pathlib import Path
-from typing import Optional
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.safe_id import validate_safe_id
@@ -132,7 +131,7 @@ class MemoryDaemon:
         self.write_status()
         return True
 
-    def write_status(self, error: Optional[str] = None):
+    def write_status(self, error: str | None = None):
         import json
         from datetime import datetime
         try:
@@ -244,7 +243,7 @@ class MemoryDaemon:
         self._last_change_time = 0.0
         self._do_ingest()
 
-    def run_script(self, script_path: str, env: Optional[dict] = None) -> dict:
+    def run_script(self, script_path: str, env: dict | None = None) -> dict:
         import subprocess
         try:
             result = subprocess.run(

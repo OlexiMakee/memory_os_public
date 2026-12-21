@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.repository import MemoryRepository
@@ -19,10 +19,10 @@ class IGraphDataProvider:
     and internal data structures. This is where we will hook up Rust/Go
     optimizations in the future when the graph scales.
     """
-    def get_graph_data(self) -> Dict[str, Any]:
+    def get_graph_data(self) -> dict[str, Any]:
         raise NotImplementedError
 
-    def read_evidence_file(self, file_path: str) -> Optional[bytes]:
+    def read_evidence_file(self, file_path: str) -> bytes | None:
         raise NotImplementedError
 
 
@@ -36,7 +36,7 @@ class DefaultGraphDataProvider(IGraphDataProvider):
         storage = FileSystemMemoryStorage()
         self.repo = MemoryRepository(storage, config)
 
-    def get_graph_data(self) -> Dict[str, Any]:
+    def get_graph_data(self) -> dict[str, Any]:
         """
         Retrieves all nodes and edges from the memory repository
         and formats them for 3D Force Graph consumption.
@@ -95,7 +95,7 @@ class DefaultGraphDataProvider(IGraphDataProvider):
                 return True
         return path.suffix.lower() in _DENIED_SUFFIXES
 
-    def _resolve_file_path(self, file_path_str: str, project_root: Path) -> Optional[Path]:
+    def _resolve_file_path(self, file_path_str: str, project_root: Path) -> Path | None:
         """Resolves an evidence file path to an absolute Path, using fallback rglob if needed."""
         target_path = Path(file_path_str).resolve()
         try:
@@ -122,7 +122,7 @@ class DefaultGraphDataProvider(IGraphDataProvider):
             return None
         return sorted(found)[0]
 
-    def read_evidence_file(self, file_path: str) -> Optional[bytes]:
+    def read_evidence_file(self, file_path: str) -> bytes | None:
         """
         Safely reads a local file from disk.
         Returns bytes if successful, None if the file is outside boundaries,

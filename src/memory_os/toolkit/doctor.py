@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 
@@ -15,7 +15,7 @@ class DoctorService:
         self.config = config
         self.root = config.root_dir
 
-    def run(self) -> Dict[str, Any]:
+    def run(self) -> dict[str, Any]:
         config_file = self.root / "memory_os.config.json"
         directories = [
             {"name": name, "exists": (self.root / name).is_dir()}
@@ -71,7 +71,7 @@ class DoctorService:
         }
 
     @staticmethod
-    def _file_report(name: str, path: Path) -> Dict[str, Any]:
+    def _file_report(name: str, path: Path) -> dict[str, Any]:
         exists = path.exists()
         return {
             "name": name,
@@ -80,9 +80,9 @@ class DoctorService:
             "size_bytes": path.stat().st_size if exists else 0,
         }
 
-    def _database_report(self) -> Dict[str, Any]:
+    def _database_report(self) -> dict[str, Any]:
         path = self.config.db_path
-        report: Dict[str, Any] = {
+        report: dict[str, Any] = {
             "exists": path.exists(),
             "path": str(path),
             "relative_path": str(path.relative_to(self.root)),
@@ -114,7 +114,7 @@ class DoctorService:
                 connection.close()
         return report
 
-    def _evidence_report(self) -> Dict[str, Any]:
+    def _evidence_report(self) -> dict[str, Any]:
         evidence_dir = self.root / "agent_context" / "evidence"
         bundles = (
             sorted(evidence_dir.glob("*/bundle.json"), key=lambda path: path.stat().st_mtime)
@@ -135,7 +135,7 @@ class DoctorService:
             "reasons": verification["reasons"],
         }
 
-    def _daemon_report(self) -> Dict[str, Any]:
+    def _daemon_report(self) -> dict[str, Any]:
         pid_file = self.root / "data" / "daemon.pid"
         if not pid_file.exists():
             return {"state": "stopped", "pid": None, "error": ""}
@@ -150,7 +150,7 @@ class DoctorService:
             return {"state": "error", "pid": None, "error": str(exc)}
 
 
-def render_doctor_text(report: Dict[str, Any]) -> str:
+def render_doctor_text(report: dict[str, Any]) -> str:
     lines = ["=== Memory OS Diagnostics (doctor) ===", ""]
     config = report["config"]
     if config["exists"]:

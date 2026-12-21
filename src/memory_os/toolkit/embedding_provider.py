@@ -19,7 +19,6 @@ import json
 import math
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.logger import get_logger
@@ -32,7 +31,7 @@ DEFAULT_MODEL   = "nomic-embed-text"
 CACHE_FILENAME  = "embeddings.jsonl"
 
 
-def _cosine(a: List[float], b: List[float]) -> float:
+def _cosine(a: list[float], b: list[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b))
     na  = math.sqrt(sum(x * x for x in a))
     nb  = math.sqrt(sum(x * x for x in b))
@@ -48,14 +47,14 @@ class EmbeddingProvider:
 
     def __init__(
         self,
-        config: Optional[MemoryOSConfig] = None,
+        config: MemoryOSConfig | None = None,
         model: str = DEFAULT_MODEL,
-        guard: Optional[ResourceGuard] = None,
+        guard: ResourceGuard | None = None,
     ):
         self.config = config
         self.model  = model
         self.guard  = guard or ResourceGuard(config=config)
-        self._cache_path: Optional[Path] = (
+        self._cache_path: Path | None = (
             Path(config.memory_dir) / CACHE_FILENAME if config else None
         )
 
@@ -63,8 +62,8 @@ class EmbeddingProvider:
     # Cache I/O
     # ------------------------------------------------------------------
 
-    def _load_cache(self) -> Dict[str, List[float]]:
-        cache: Dict[str, List[float]] = {}
+    def _load_cache(self) -> dict[str, list[float]]:
+        cache: dict[str, list[float]] = {}
         if self._cache_path and self._cache_path.exists():
             with open(self._cache_path, encoding="utf-8") as f:
                 for line in f:
@@ -78,20 +77,20 @@ class EmbeddingProvider:
                         pass
         return cache
 
-    def _append_to_cache(self, node_id: str, vector: List[float]) -> None:
+    def _append_to_cache(self, node_id: str, vector: list[float]) -> None:
         if not self._cache_path:
             return
         entry = {"id": node_id, "model": self.model, "vector": vector}
         with open(self._cache_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
-    def invalidate_embeddings(self, node_ids: List[str] | Set[str]) -> None:
+    def invalidate_embeddings(self, node_ids: list[str] | set[str]) -> None:
         """Remove embedding cache entries for the given node IDs."""
         if not self._cache_path or not self._cache_path.exists():
             return
         node_ids_set = set(node_ids)
         lines = []
-        with open(self._cache_path, "r", encoding="utf-8") as f:
+        with open(self._cache_path, encoding="utf-8") as f:
             for line in f:
                 line_stripped = line.strip()
                 if not line_stripped:
@@ -111,7 +110,7 @@ class EmbeddingProvider:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _local_fast_vector(text: str, dim: int = 128) -> List[float]:
+    def _local_fast_vector(text: str, dim: int = 128) -> list[float]:
         """
         Fast zero-dependency deterministic subword/char-trigram hashing vectorizer.
         L2-normalized 128-dimensional representation that captures semantic and
@@ -180,7 +179,7 @@ class EmbeddingProvider:
             vec = [x / norm for x in vec]
         return vec
 
-    def _embed(self, text: str) -> Optional[List[float]]:
+    def _embed(self, text: str) -> list[float] | None:
         """Embed text via llama-server /embedding or Ollama HTTP API, falling back to local vectorizer."""
         import json
         import os
@@ -221,7 +220,7 @@ class EmbeddingProvider:
         # Fallback to zero-dependency local deterministic subword vector
         return self._local_fast_vector(text)
 
-    def embed_nodes(self, nodes: List[dict]) -> Dict[str, List[float]]:
+    def embed_nodes(self, nodes: list[dict]) -> dict[str, list[float]]:
         """
         Embed all nodes, using cache for previously seen ones.
         Checks ResourceGuard before each Ollama call.
@@ -270,11 +269,11 @@ class EmbeddingProvider:
 
     def infer_edges(
         self,
-        nodes: List[dict],
-        existing_pairs: Set[Tuple[str, str]],
+        nodes: list[dict],
+        existing_pairs: set[tuple[str, str]],
         top_k: int = 5,
         min_cosine: float = 0.75,
-    ) -> List[MemoryEdge]:
+    ) -> list[MemoryEdge]:
         """
         Builds/loads embeddings, finds K-nearest neighbours,
         and returns candidate MemoryEdge objects.
@@ -290,11 +289,11 @@ class EmbeddingProvider:
         ids  = [item[0] for item in embedded]
         vecs = [item[1] for item in embedded]
 
-        edges: List[MemoryEdge] = []
-        seen: Set[Tuple[str, str]] = set()
+        edges: list[MemoryEdge] = []
+        seen: set[tuple[str, str]] = set()
 
         for i, nid_a in enumerate(ids):
-            scored: List[Tuple[float, str]] = []
+            scored: list[tuple[float, str]] = []
             for j, nid_b in enumerate(ids):
                 if i == j:
                     continue
@@ -307,7 +306,7 @@ class EmbeddingProvider:
             for sim, nid_b in scored[:top_k]:
                 if (nid_a, nid_b) in existing_pairs or (nid_b, nid_a) in existing_pairs:
                     continue
-                canonical: Tuple[str, str] = tuple(sorted([nid_a, nid_b]))  # type: ignore[assignment]
+                canonical: tuple[str, str] = tuple(sorted([nid_a, nid_b]))  # type: ignore[assignment]
                 if canonical in seen:
                     continue
                 seen.add(canonical)

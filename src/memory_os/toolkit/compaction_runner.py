@@ -3,7 +3,6 @@ import sys
 import os
 import argparse
 from pathlib import Path
-from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -11,7 +10,7 @@ if str(ROOT) not in sys.path:
 
 from memory_os import MemoryOSConfig, MemoryCompactor
 
-def call_llm(user_message: str, provider_override: Optional[str] = None, model_override: Optional[str] = None) -> str:
+def call_llm(user_message: str, provider_override: str | None = None, model_override: str | None = None) -> str:
     from memory_os.modules.compactor import SYSTEM_PROMPT
     from app.services.llm_clients import LLMClientFactory
     providers_to_try = [provider_override] if provider_override else ["gemini", "openrouter", "openai"]
@@ -34,7 +33,7 @@ def call_llm(user_message: str, provider_override: Optional[str] = None, model_o
                 print(f"Warning: failed with provider {provider}: {exc}", file=sys.stderr)
     raise RuntimeError("No LLM provider configured with valid API keys.")
 
-def compact_capsules(root_dir: Path, provider: Optional[str] = None, model: Optional[str] = None) -> int:
+def compact_capsules(root_dir: Path, provider: str | None = None, model: str | None = None) -> int:
     config = MemoryOSConfig()
     config.root_dir = Path(root_dir).resolve()
     

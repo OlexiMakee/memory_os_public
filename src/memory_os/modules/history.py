@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.interfaces import IMemoryOSConfig
@@ -29,29 +29,29 @@ class MemoryHistory:
 
     def __init__(
         self,
-        config: Optional[IMemoryOSConfig] = None,
-        repository: Optional[MemoryRepository] = None,
+        config: IMemoryOSConfig | None = None,
+        repository: MemoryRepository | None = None,
     ):
         self.config = config or MemoryOSConfig()
         self.storage = FileSystemMemoryStorage()
         self.repository = repository or MemoryRepository(self.storage, self.config)
 
-    def _load_events(self) -> List[Dict[str, Any]]:
+    def _load_events(self) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(self.config.memory_dir / "events.jsonl")
 
-    def _load_archived_nodes(self) -> List[Dict[str, Any]]:
+    def _load_archived_nodes(self) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(self.config.memory_dir / "archived_nodes.jsonl")
 
-    def _load_edges(self) -> List[Dict[str, Any]]:
+    def _load_edges(self) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(self.config.memory_dir / "edges.jsonl")
 
-    def _load_archived_edges(self) -> List[Dict[str, Any]]:
+    def _load_archived_edges(self) -> list[dict[str, Any]]:
         archived_path = self.config.memory_dir / "archived_edges.jsonl"
         if not self.storage.exists(archived_path):
             return []
         return self.storage.load_jsonl(archived_path)
 
-    def log(self, node_id: Optional[str] = None, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    def log(self, node_id: str | None = None, limit: int | None = None) -> list[dict[str, Any]]:
         """Chronological event history, optionally scoped to one node_id —
         the 'git log' view. Most recent last, matching events.jsonl's own
         append order; `limit` keeps only the most recent N if given."""
@@ -63,7 +63,7 @@ class MemoryHistory:
             events = events[-limit:]
         return events
 
-    def show(self, node_id: str) -> Dict[str, Any]:
+    def show(self, node_id: str) -> dict[str, Any]:
         """One node's full story — current state (if still active),
         archived state (if pruned/superseded), and every event ever
         recorded against it. The 'git show' view."""
@@ -118,7 +118,7 @@ class MemoryHistory:
             "superseded_by_details": superseded_by_details,
         }
 
-    def revert(self, node_id: str, dry_run: bool = False) -> Dict[str, Any]:
+    def revert(self, node_id: str, dry_run: bool = False) -> dict[str, Any]:
         """
         Restore an archived (pruned/superseded) node back into the live
         graph as a fresh 'draft' — the inverse of LifecycleManager.prune().

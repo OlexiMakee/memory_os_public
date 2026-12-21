@@ -1,7 +1,8 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Dict, Any, Iterable, Optional, Set, Tuple
+from typing import Any
+from collections.abc import Iterable
 
 from memory_os.core.interfaces import IMemoryOSConfig, IMemoryStorage
 from memory_os.core.repository import MemoryRepository
@@ -29,14 +30,14 @@ from memory_os.core.storage import FileSystemMemoryStorage
 # log them to events.jsonl so failures are never silent.
 # ---------------------------------------------------------------------------
 
-VALID_NODE_TYPES: Set[str] = {item.value for item in NodeType}
-VALID_EDGE_TYPES: Set[str] = {item.value for item in EdgeType}
+VALID_NODE_TYPES: set[str] = {item.value for item in NodeType}
+VALID_EDGE_TYPES: set[str] = {item.value for item in EdgeType}
 SUMMARY_MIN_CHARS = 20
 
 
 @dataclass
 class NodeVerdict:
-    node: Dict[str, Any]
+    node: dict[str, Any]
     passed: bool
     stage: str          # last stage executed
     reason: str = ""    # populated on failure
@@ -44,8 +45,8 @@ class NodeVerdict:
 
 @dataclass
 class EvolutionReport:
-    accepted: List[Dict[str, Any]] = field(default_factory=list)
-    rejected: List[NodeVerdict] = field(default_factory=list)
+    accepted: list[dict[str, Any]] = field(default_factory=list)
+    rejected: list[NodeVerdict] = field(default_factory=list)
 
     @property
     def accepted_count(self) -> int:
@@ -55,7 +56,7 @@ class EvolutionReport:
     def rejected_count(self) -> int:
         return len(self.rejected)
 
-    def summary_lines(self) -> List[str]:
+    def summary_lines(self) -> list[str]:
         lines = [
             f"EvolutionGate: {self.accepted_count} accepted, "
             f"{self.rejected_count} rejected"
@@ -78,14 +79,14 @@ class EvolutionGate:
 
     def __init__(
         self,
-        existing_node_ids: Set[str],
-        existing_edges: Optional[List[Dict[str, Any]]] = None,
-        existing_verified_nodes: Optional[List[Dict[str, Any]]] = None,
+        existing_node_ids: set[str],
+        existing_edges: list[dict[str, Any]] | None = None,
+        existing_verified_nodes: list[dict[str, Any]] | None = None,
     ) -> None:
         self.existing_node_ids = set(existing_node_ids)
         self.existing_edges = existing_edges or []
         # Build refutes index: target_id -> list of source verified node IDs
-        self._refutes_targets: Set[str] = {
+        self._refutes_targets: set[str] = {
             e["target"]
             for e in self.existing_edges
             if e.get("type") == "refutes"
@@ -93,13 +94,13 @@ class EvolutionGate:
             and _is_verified(e, existing_verified_nodes or [])
         }
         # Track IDs accepted in this run so intra-batch duplicates are caught
-        self._accepted_ids: Set[str] = set()
+        self._accepted_ids: set[str] = set()
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
-    def check_nodes(self, proposed: List[Dict[str, Any]]) -> EvolutionReport:
+    def check_nodes(self, proposed: list[dict[str, Any]]) -> EvolutionReport:
         report = EvolutionReport()
         for node in proposed:
             verdict = self._evaluate(node)
@@ -116,7 +117,7 @@ class EvolutionGate:
     # Stages
     # ------------------------------------------------------------------
 
-    def _evaluate(self, node: Dict[str, Any]) -> NodeVerdict:
+    def _evaluate(self, node: dict[str, Any]) -> NodeVerdict:
         for stage, check in [
             ("schema_check",        self._schema_check),
             ("quality_check",       self._quality_check),
@@ -128,7 +129,7 @@ class EvolutionGate:
                 return NodeVerdict(node=node, passed=False, stage=stage, reason=reason)
         return NodeVerdict(node=node, passed=True, stage="all")
 
-    def _schema_check(self, node: Dict[str, Any]) -> Tuple[bool, str]:
+    def _schema_check(self, node: dict[str, Any]) -> tuple[bool, str]:
         for field_name in ("id", "type", "summary", "evidence"):
             if not node.get(field_name):
                 return False, f"missing or empty required field '{field_name}'"
@@ -146,7 +147,7 @@ class EvolutionGate:
             return False, "evidence must be a list of strings"
         return True, ""
 
-    def _quality_check(self, node: Dict[str, Any]) -> Tuple[bool, str]:
+    def _quality_check(self, node: dict[str, Any]) -> tuple[bool, str]:
         summary = node.get("summary", "")
         if len(summary.strip()) < SUMMARY_MIN_CHARS:
             return False, (
@@ -155,13 +156,13 @@ class EvolutionGate:
             )
         return True, ""
 
-    def _duplicate_check(self, node: Dict[str, Any]) -> Tuple[bool, str]:
+    def _duplicate_check(self, node: dict[str, Any]) -> tuple[bool, str]:
         node_id = node.get("id", "")
         if node_id in self.existing_node_ids:
             return False, f"node ID '{node_id}' already exists in the graph"
         return True, ""
 
-    def _contradiction_check(self, node: Dict[str, Any]) -> Tuple[bool, str]:
+    def _contradiction_check(self, node: dict[str, Any]) -> tuple[bool, str]:
         node_id = node.get("id", "")
         if node_id in self._refutes_targets:
             return False, (
@@ -171,7 +172,7 @@ class EvolutionGate:
         return True, ""
 
 
-def _is_verified(edge: Dict[str, Any], verified_nodes: List[Dict[str, Any]]) -> bool:
+def _is_verified(edge: dict[str, Any], verified_nodes: list[dict[str, Any]]) -> bool:
     verified_ids = {n["id"] for n in verified_nodes if n.get("status") == "verified"}
     return edge.get("source", "") in verified_ids
 
@@ -197,8 +198,8 @@ class MemoryValidator:
 
     def __init__(
         self,
-        config: Optional[IMemoryOSConfig] = None,
-        repository: Optional[MemoryRepository] = None
+        config: IMemoryOSConfig | None = None,
+        repository: MemoryRepository | None = None
     ):
         self.config = config or MemoryOSConfig()
         storage = FileSystemMemoryStorage()
@@ -230,9 +231,9 @@ class MemoryValidator:
 
         return False
 
-    def validate_nodes(self) -> List[str]:
+    def validate_nodes(self) -> list[str]:
         nodes_file = self.config.memory_dir / "nodes.jsonl"
-        errors: List[str] = []
+        errors: list[str] = []
         if not self.storage.exists(nodes_file):
             return [f"nodes.jsonl not found at {nodes_file}"]
 
@@ -297,10 +298,10 @@ class MemoryValidator:
 
         return errors
 
-    def validate_edges(self) -> List[str]:
+    def validate_edges(self) -> list[str]:
         edges_file = self.config.memory_dir / "edges.jsonl"
         nodes_file = self.config.memory_dir / "nodes.jsonl"
-        errors: List[str] = []
+        errors: list[str] = []
         if not self.storage.exists(edges_file):
             return []
 
@@ -355,9 +356,9 @@ class MemoryValidator:
 
         return errors
 
-    def validate_events(self) -> List[str]:
+    def validate_events(self) -> list[str]:
         events_file = self.config.memory_dir / "events.jsonl"
-        errors: List[str] = []
+        errors: list[str] = []
         if not self.storage.exists(events_file):
             return []
 
@@ -388,7 +389,7 @@ class MemoryValidator:
 
         return errors
 
-    def validate_proposals_file(self, proposals_file: Optional[Path] = None) -> List[str]:
+    def validate_proposals_file(self, proposals_file: Path | None = None) -> list[str]:
         target_file = proposals_file or self.config.proposals_file
         if not self.storage.exists(target_file):
             return []
@@ -454,8 +455,8 @@ class MemoryValidator:
 
         return errors
 
-    def validate_rows(self, lines: Iterable[str]) -> List[str]:
-        errors: List[str] = []
+    def validate_rows(self, lines: Iterable[str]) -> list[str]:
+        errors: list[str] = []
         for line_number, raw_line in enumerate(lines, start=1):
             line = raw_line.strip()
             if not line:
@@ -496,7 +497,7 @@ class MemoryValidator:
 
         return errors
 
-    def validate_file(self, path: Optional[Path] = None) -> List[str]:
+    def validate_file(self, path: Path | None = None) -> list[str]:
         target_path = path or self.config.capsules_file
         if not self.storage.exists(target_path):
             return [f"{target_path}: file not found"]

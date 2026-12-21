@@ -15,7 +15,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 VALID_CLIENTS = ("claude", "cursor", "codex")
 VALID_SCOPES = ("project", "global")
@@ -26,7 +26,7 @@ def resolve_target_path(
     *,
     root: Path,
     scope: str = "project",
-    home_dir: Optional[Path] = None,
+    home_dir: Path | None = None,
 ) -> Path:
     if client not in VALID_CLIENTS:
         raise ValueError(f"unsupported client: {client} (choose from {', '.join(VALID_CLIENTS)})")
@@ -47,9 +47,9 @@ def resolve_target_path(
 def build_mcp_server_entry(
     *,
     root: Path,
-    python_executable: Optional[str] = None,
+    python_executable: str | None = None,
     server_name: str = "memory-os",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     py_bin = python_executable or sys.executable
     return {
         "name": server_name,
@@ -63,11 +63,11 @@ def install_mcp_config(
     client: str,
     root: Path,
     scope: str = "project",
-    python_executable: Optional[str] = None,
+    python_executable: str | None = None,
     server_name: str = "memory-os",
     dry_run: bool = False,
-    home_dir: Optional[Path] = None,
-) -> Dict[str, Any]:
+    home_dir: Path | None = None,
+) -> dict[str, Any]:
     target = resolve_target_path(client, root=root, scope=scope, home_dir=home_dir)
     entry = build_mcp_server_entry(root=root, python_executable=python_executable, server_name=server_name)
 
@@ -91,8 +91,8 @@ def install_mcp_config(
     }
 
 
-def _merge_json_mcp_config(target: Path, entry: Dict[str, Any]) -> tuple[str, str]:
-    existing: Dict[str, Any] = {}
+def _merge_json_mcp_config(target: Path, entry: dict[str, Any]) -> tuple[str, str]:
+    existing: dict[str, Any] = {}
     action = "created"
     if target.is_file():
         raw = target.read_text(encoding="utf-8").strip()
@@ -113,7 +113,7 @@ def _merge_json_mcp_config(target: Path, entry: Dict[str, Any]) -> tuple[str, st
     return json.dumps(existing, indent=2, sort_keys=True) + "\n", action
 
 
-def _merge_codex_toml_config(target: Path, entry: Dict[str, Any]) -> tuple[str, str]:
+def _merge_codex_toml_config(target: Path, entry: dict[str, Any]) -> tuple[str, str]:
     toml_key = entry["name"].replace("-", "_")
     header = f"[mcp_servers.{toml_key}]"
     args_json = json.dumps(entry["args"])
@@ -125,7 +125,7 @@ def _merge_codex_toml_config(target: Path, entry: Dict[str, Any]) -> tuple[str, 
 
     existing = target.read_text(encoding="utf-8")
     lines = existing.splitlines()
-    start_idx: Optional[int] = None
+    start_idx: int | None = None
     end_idx: int = len(lines)
 
     for idx, line in enumerate(lines):
@@ -163,7 +163,7 @@ def handle_mcp_install_cli(args: argparse.Namespace, config: Any = None) -> int:
     return 0
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Install Memory OS stdio MCP config for Claude Code, Cursor, or Codex.")
     parser.add_argument("--client", required=True, choices=VALID_CLIENTS)
     parser.add_argument("--root", default=".", help="Project root directory.")

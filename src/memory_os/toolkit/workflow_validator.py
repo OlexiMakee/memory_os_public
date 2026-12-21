@@ -6,9 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any
+from collections.abc import Iterable
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +20,6 @@ from memory_os.core.toml_compat import load_toml_path
 
 LEVEL_SCALE = {i: f"L{i}" for i in range(14)}
 
-UTC = timezone.utc
 
 
 REQUIRED_FIELDS = {
@@ -56,10 +56,10 @@ def utc_now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def load_specs(root: Path = ROOT) -> Tuple[List[Dict[str, Any]], List[str]]:
+def load_specs(root: Path = ROOT) -> tuple[list[dict[str, Any]], list[str]]:
     workflows_dir = root / "workflows"
-    specs: List[Dict[str, Any]] = []
-    errors: List[str] = []
+    specs: list[dict[str, Any]] = []
+    errors: list[str] = []
     if not workflows_dir.exists():
         return specs, ["workflows/: directory not found"]
 
@@ -76,21 +76,21 @@ def load_specs(root: Path = ROOT) -> Tuple[List[Dict[str, Any]], List[str]]:
     return specs, errors
 
 
-def validate_specs(specs: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+def validate_specs(specs: Iterable[dict[str, Any]]) -> dict[str, Any]:
     specs = list(specs)
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
     intervals = []
 
     # First pass: collect all valid IDs so escalation forward-references resolve correctly.
-    all_ids: Dict[str, str] = {}
+    all_ids: dict[str, str] = {}
     for spec in specs:
         wid = str(spec.get("id") or "")
         path = spec.get("_path", "<unknown>")
         if wid:
             all_ids[wid] = path
 
-    ids: Dict[str, str] = {}
+    ids: dict[str, str] = {}
     for spec in specs:
         path = spec.get("_path", "<unknown>")
         missing = sorted(REQUIRED_FIELDS - set(spec))
@@ -156,7 +156,7 @@ def validate_specs(specs: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def build_report(root: Path = ROOT) -> Dict[str, Any]:
+def build_report(root: Path = ROOT) -> dict[str, Any]:
     specs, load_errors = load_specs(root)
     validation = validate_specs(specs)
     errors = load_errors + validation["errors"]
@@ -189,12 +189,12 @@ def build_report(root: Path = ROOT) -> Dict[str, Any]:
     }
 
 
-def write_manifest(report: Dict[str, Any], path: Path) -> None:
+def write_manifest(report: dict[str, Any], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def to_markdown(report: Dict[str, Any]) -> str:
+def to_markdown(report: dict[str, Any]) -> str:
     lines = [
         "# Workflow Manifest",
         "",
@@ -220,15 +220,15 @@ def to_markdown(report: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _as_int(value: Any) -> Optional[int]:
+def _as_int(value: Any) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
         return None
 
 
-def _coverage(intervals: Iterable[Tuple[int, int, str, str]]) -> Dict[int, set]:
-    coverage: Dict[int, set] = {}
+def _coverage(intervals: Iterable[tuple[int, int, str, str]]) -> dict[int, set]:
+    coverage: dict[int, set] = {}
     for step_min, step_max, workflow_id, _path in intervals:
         for step in range(step_min, step_max + 1):
             coverage.setdefault(step, set()).add(workflow_id)

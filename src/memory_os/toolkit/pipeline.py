@@ -19,7 +19,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.logger import get_logger
@@ -38,7 +37,7 @@ def _redact_for_display(cmd: str) -> str:
     return cmd
 
 
-def _run_step(step_args: List[str], label: str) -> int:
+def _run_step(step_args: list[str], label: str) -> int:
     """Run a single memory_os subcommand. Returns exit code."""
     cmd = [sys.executable, "-m", "memory_os"] + step_args
     print(f"\n{'─'*60}")
@@ -109,11 +108,11 @@ class PipelineRunner:
     def run(
         self,
         pipeline_name: str,
-        custom_steps: Optional[List[str]] = None,
-        notion_key: Optional[str] = None,
-        notion_db: Optional[str] = None,
-        provider: Optional[str] = None,
-        model: Optional[str] = None,
+        custom_steps: list[str] | None = None,
+        notion_key: str | None = None,
+        notion_db: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
         dry_run: bool = False,
     ) -> int:
 

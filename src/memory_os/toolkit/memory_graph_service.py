@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import re
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.patch import RelationPatch, RelationPatchStore
@@ -19,9 +19,9 @@ INACTIVE_NODE_STATUSES = {"archived", "stale", "superseded"}
 class MemoryGraphService:
     def __init__(
         self,
-        config: Optional[MemoryOSConfig] = None,
-        repository: Optional[MemoryRepository] = None,
-        searcher: Optional[MemorySearcher] = None,
+        config: MemoryOSConfig | None = None,
+        repository: MemoryRepository | None = None,
+        searcher: MemorySearcher | None = None,
     ):
         self.config = config or MemoryOSConfig()
         self.storage = FileSystemMemoryStorage()
@@ -29,7 +29,7 @@ class MemoryGraphService:
         self.searcher = searcher or MemorySearcher(self.config, repository=self.repository)
 
     @staticmethod
-    def _as_list(value: Any) -> List[str]:
+    def _as_list(value: Any) -> list[str]:
         if value is None:
             return []
         if isinstance(value, list):
@@ -46,29 +46,29 @@ class MemoryGraphService:
             return default
         return max(floor, min(ceiling, parsed))
 
-    def _apply_graph_patch(self, patch: RelationPatch, events: Optional[List[Dict[str, Any]]] = None) -> tuple[bool, str]:
+    def _apply_graph_patch(self, patch: RelationPatch, events: list[dict[str, Any]] | None = None) -> tuple[bool, str]:
         store = RelationPatchStore(self.repository)
         patch_id = store.propose(patch)
         return store.apply(patch_id, events=events), patch_id
 
-    def _apply_graph_patches(self, patches: List[RelationPatch], events: Optional[List[Dict[str, Any]]] = None) -> tuple[bool, List[str]]:
+    def _apply_graph_patches(self, patches: list[RelationPatch], events: list[dict[str, Any]] | None = None) -> tuple[bool, list[str]]:
         store = RelationPatchStore(self.repository)
         patch_ids = [store.propose(patch) for patch in patches]
         return store.apply_many(patch_ids, events=events), patch_ids
 
-    def _load_local_nodes(self) -> List[Dict[str, Any]]:
+    def _load_local_nodes(self) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(self.config.memory_dir / "nodes.jsonl")
 
-    def _load_local_edges(self) -> List[Dict[str, Any]]:
+    def _load_local_edges(self) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(self.config.memory_dir / "edges.jsonl")
 
-    def _find_local_node(self, node_id: str) -> Optional[Dict[str, Any]]:
+    def _find_local_node(self, node_id: str) -> dict[str, Any] | None:
         for node in self._load_local_nodes():
             if str(node.get("id", "")) == node_id:
                 return node
         return None
 
-    def _event(self, name: str, node_id: str, claim: str, evidence: Optional[List[str]] = None, **extra: Any) -> Dict[str, Any]:
+    def _event(self, name: str, node_id: str, claim: str, evidence: list[str] | None = None, **extra: Any) -> dict[str, Any]:
         event = {
             "timestamp": now_local_iso(self.config),
             "event": name,
@@ -81,20 +81,20 @@ class MemoryGraphService:
         event.update(extra)
         return event
 
-    def export_graph(self) -> Dict[str, Any]:
+    def export_graph(self) -> dict[str, Any]:
         return {
             "status": "ok",
             "nodes": self._load_local_nodes(),
             "edges": self._load_local_edges(),
         }
 
-    def timeline(self, days: int = 30, node_type: str = "", status: str = "") -> Dict[str, Any]:
+    def timeline(self, days: int = 30, node_type: str = "", status: str = "") -> dict[str, Any]:
         nodes = self._load_local_nodes()
         tz = user_timezone(self.config)
         now = datetime.now(tz).replace(microsecond=0)
         days = self._bounded_int(days, 30, floor=1, ceiling=3660)
         cutoff = now - timedelta(days=days)
-        grouped: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
         for node in nodes:
             if node.get("status") in INACTIVE_NODE_STATUSES:
@@ -106,7 +106,7 @@ class MemoryGraphService:
 
             ts = None
             for key in ("updated_at", "created_at", "freshness", "valid_from", "last_accessed"):
-                parsed = parse_timecode(node.get(key), assume_tz=timezone.utc)
+                parsed = parse_timecode(node.get(key), assume_tz=UTC)
                 if parsed is not None:
                     ts = parsed.astimezone(tz).replace(microsecond=0)
                     break
@@ -137,16 +137,16 @@ class MemoryGraphService:
         tag: str = "",
         since: str = "",
         include_internal: bool = False,
-        limit: Optional[int] = 100,
+        limit: int | None = 100,
         offset: int = 0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         nodes = self._load_local_nodes()
         if include_internal:
             nodes.extend(self.storage.load_jsonl(self.config.internal_memory_dir / "nodes.jsonl"))
         query_l = query.strip().lower()
         tag_l = tag.strip().lower()
 
-        def matches(node: Dict[str, Any]) -> bool:
+        def matches(node: dict[str, Any]) -> bool:
             if node_type and str(node.get("type", "")) != node_type:
                 return False
             if status and str(node.get("status", "")) != status:
@@ -178,7 +178,7 @@ class MemoryGraphService:
             "nodes": filtered[offset:] if bounded_limit is None else filtered[offset: offset + bounded_limit],
         }
 
-    def get_node(self, node_id: str) -> Dict[str, Any]:
+    def get_node(self, node_id: str) -> dict[str, Any]:
         nodes = self._load_local_nodes()
         edges = self._load_local_edges()
         for node in nodes:
@@ -193,7 +193,7 @@ class MemoryGraphService:
                 }
         return {"status": "not_found", "node": None, "edges": []}
 
-    def upsert_node(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_node(self, payload: dict[str, Any]) -> dict[str, Any]:
         raw = dict(payload.get("node") or payload)
         node_id = str(raw.get("id", "")).strip()
         summary = str(raw.get("summary", "")).strip()
@@ -226,14 +226,14 @@ class MemoryGraphService:
         }])
         return self.get_node(node_id)
 
-    def update_node(self, node_id: str, summary: Optional[str] = None, tags: Any = None) -> Dict[str, Any]:
+    def update_node(self, node_id: str, summary: str | None = None, tags: Any = None) -> dict[str, Any]:
         node_id = str(node_id or "").strip()
         if not node_id:
             raise ValueError("node id is required")
         if self._find_local_node(node_id) is None:
             return {"status": "not_found", "node_id": node_id, "updated": False}
 
-        updates: Dict[str, Any] = {"freshness": now_local_iso(self.config)}
+        updates: dict[str, Any] = {"freshness": now_local_iso(self.config)}
         if summary is not None:
             updates["summary"] = str(summary).strip()
         if tags is not None:
@@ -256,7 +256,7 @@ class MemoryGraphService:
         result["updated"] = True
         return result
 
-    def verify_node(self, node_id: str) -> Dict[str, Any]:
+    def verify_node(self, node_id: str) -> dict[str, Any]:
         node_id = str(node_id or "").strip()
         if not node_id:
             raise ValueError("node id is required")
@@ -275,7 +275,7 @@ class MemoryGraphService:
         )
         return {"status": "ok" if applied else "not_found", "node_id": node_id, "verified": bool(applied)}
 
-    def pin_node(self, node_id: str, pinned: bool) -> Dict[str, Any]:
+    def pin_node(self, node_id: str, pinned: bool) -> dict[str, Any]:
         node_id = str(node_id or "").strip()
         if not node_id:
             raise ValueError("node id is required")
@@ -303,7 +303,7 @@ class MemoryGraphService:
         result["pinned"] = bool(pinned)
         return result
 
-    def archive_node(self, node_id: str, reason: str = "") -> Dict[str, Any]:
+    def archive_node(self, node_id: str, reason: str = "") -> dict[str, Any]:
         if self.get_node(node_id)["status"] != "ok":
             return {"status": "not_found", "node_id": node_id, "archived": False}
 
@@ -323,7 +323,7 @@ class MemoryGraphService:
         )
         return {"status": "ok" if applied else "error", "node_id": node_id, "archived": bool(applied)}
 
-    def delete_node(self, node_id: str) -> Dict[str, Any]:
+    def delete_node(self, node_id: str) -> dict[str, Any]:
         node_id = str(node_id or "").strip()
         if not node_id:
             raise ValueError("node id is required")
@@ -370,7 +370,7 @@ class MemoryGraphService:
             "patch_ids": patch_ids,
         }
 
-    def merge_nodes(self, source_id: str, target_id: str) -> Dict[str, Any]:
+    def merge_nodes(self, source_id: str, target_id: str) -> dict[str, Any]:
         source_id = str(source_id or "").strip()
         target_id = str(target_id or "").strip()
         if not source_id or not target_id:
@@ -464,7 +464,7 @@ class MemoryGraphService:
         edge_type: str = "",
         limit: int = 100,
         offset: int = 0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         edges = self._load_local_edges()
         filtered = [
             edge for edge in edges
@@ -482,7 +482,7 @@ class MemoryGraphService:
             "edges": filtered[offset: offset + limit],
         }
 
-    def upsert_edge(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_edge(self, payload: dict[str, Any]) -> dict[str, Any]:
         raw = dict(payload.get("edge") or payload)
         source = str(raw.get("source", "")).strip()
         target = str(raw.get("target", "")).strip()
@@ -511,7 +511,7 @@ class MemoryGraphService:
         }])
         return {"status": "ok", "edge": raw}
 
-    def delete_edge(self, source: str, target: str, edge_type: str) -> Dict[str, Any]:
+    def delete_edge(self, source: str, target: str, edge_type: str) -> dict[str, Any]:
         source = str(source or "").strip()
         target = str(target or "").strip()
         edge_type = str(edge_type or "").strip()
@@ -545,7 +545,7 @@ class MemoryGraphService:
         }])
         return {"status": "ok" if applied else "not_found", "deleted": bool(applied), "patch_id": patch_id}
 
-    def list_events(self, node_id: str = "", limit: int = 50) -> Dict[str, Any]:
+    def list_events(self, node_id: str = "", limit: int = 50) -> dict[str, Any]:
         events = self.storage.load_jsonl(self.config.memory_dir / "events.jsonl")
         if node_id:
             events = [event for event in events if str(event.get("node_id", "")) == node_id]
@@ -557,7 +557,7 @@ class MemoryGraphService:
             "events": events[-limit:],
         }
 
-    def health(self) -> Dict[str, Any]:
+    def health(self) -> dict[str, Any]:
         nodes_path = self.config.memory_dir / "nodes.jsonl"
         edges_path = self.config.memory_dir / "edges.jsonl"
         archived_nodes_path = self.config.memory_dir / "archived_nodes.jsonl"
@@ -651,7 +651,7 @@ class MemoryGraphService:
             },
         }
 
-    def curate(self, limit: int = 10) -> Dict[str, Any]:
+    def curate(self, limit: int = 10) -> dict[str, Any]:
         nodes = self.storage.load_jsonl(self.config.memory_dir / "nodes.jsonl")
         edges = self.storage.load_jsonl(self.config.memory_dir / "edges.jsonl")
 
@@ -815,7 +815,7 @@ class MemoryGraphService:
             "next_actions": next_actions[:5],
         }
 
-    def merge_preview(self, limit: int = 10) -> Dict[str, Any]:
+    def merge_preview(self, limit: int = 10) -> dict[str, Any]:
         nodes = self.storage.load_jsonl(self.config.memory_dir / "nodes.jsonl")
         edges = self.storage.load_jsonl(self.config.memory_dir / "edges.jsonl")
 
@@ -1008,7 +1008,7 @@ class MemoryGraphService:
             "merge_groups": groups,
         }
 
-    def merge_apply(self, limit: int = 10, dry_run: bool = False) -> Dict[str, Any]:
+    def merge_apply(self, limit: int = 10, dry_run: bool = False) -> dict[str, Any]:
         preview = self.merge_preview(limit=limit)
         if preview["status"] != "ok":
             return {
@@ -1042,7 +1042,7 @@ class MemoryGraphService:
             if nid != group["canonical"]
         )
 
-        def _merge_node_payload(canonical_id: str, members: List[str]) -> Dict[str, Any]:
+        def _merge_node_payload(canonical_id: str, members: list[str]) -> dict[str, Any]:
             canonical = dict(node_map[canonical_id])
             member_nodes = [node_map[nid] for nid in members if nid in node_map]
             if not member_nodes:
@@ -1210,17 +1210,17 @@ class MemoryGraphService:
     def browse(
         self,
         query: str = "",
-        node_id: Optional[str] = None,
+        node_id: str | None = None,
         depth: int = 1,
         limit: int = 3,
         neighbors: int = 8,
         edges_limit: int = 12,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         nodes = self.repository.get_nodes()
         edges = self.repository.get_edges()
         nodes_by_id = {node.id: node for node in nodes if getattr(node, "id", None)}
 
-        focus_ids: List[str] = []
+        focus_ids: list[str] = []
         focus_query = query or node_id or ""
         if node_id:
             if node_id in nodes_by_id:
@@ -1303,14 +1303,14 @@ class MemoryGraphService:
 
     def get_dedup_candidates(
         self,
-        limit: Optional[int] = None,
+        limit: int | None = None,
         *,
-        focus_ids: Optional[Set[str]] = None,
+        focus_ids: set[str] | None = None,
         candidate_status: str = "",
         include_all_types: bool = False,
         min_cosine: float = 0.9,
         min_jaccard: float = 0.8,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         nodes = self.storage.load_jsonl(self.config.memory_dir / "nodes.jsonl")
         focus = set(focus_ids or [])
         filtered_nodes = [

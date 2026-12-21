@@ -13,9 +13,9 @@ import subprocess
 import hashlib
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from memory_os.core.config import MemoryOSConfig
@@ -53,7 +53,7 @@ def _user_timezone(config: MemoryOSConfig) -> timezone:
             return ZoneInfo(tz_name)  # type: ignore[return-value]
         except ZoneInfoNotFoundError:
             pass
-    return datetime.now().astimezone().tzinfo or timezone.utc
+    return datetime.now().astimezone().tzinfo or UTC
 
 
 def _coerce_timezone(value: str) -> timezone:
@@ -62,18 +62,18 @@ def _coerce_timezone(value: str) -> timezone:
             return ZoneInfo(value)  # type: ignore[return-value]
         except ZoneInfoNotFoundError:
             if value.upper() == "UTC":
-                return timezone.utc
-    return datetime.now().astimezone().tzinfo or timezone.utc
+                return UTC
+    return datetime.now().astimezone().tzinfo or UTC
 
 
-def _parse_iso(value: str) -> Optional[datetime]:
+def _parse_iso(value: str) -> datetime | None:
     if not value:
         return None
     try:
         normalized = value.replace("Z", "+00:00")
         parsed = datetime.fromisoformat(normalized)
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.replace(tzinfo=UTC)
         return parsed
     except ValueError:
         return None
@@ -88,7 +88,7 @@ def _format_user_time(value: str, user_tz: timezone) -> str:
 
 def _format_user_timestamp(ts: Any, user_tz: timezone) -> str:
     try:
-        return datetime.fromtimestamp(float(ts), timezone.utc).astimezone(user_tz).strftime("%Y-%m-%d %H:%M:%S %Z")
+        return datetime.fromtimestamp(float(ts), UTC).astimezone(user_tz).strftime("%Y-%m-%d %H:%M:%S %Z")
     except (TypeError, ValueError, OSError):
         return ""
 
@@ -104,13 +104,13 @@ def _normalized_text(text: str) -> str:
     return " ".join((text or "").split())
 
 
-def _relative_time(ts_value: str, now: Optional[datetime] = None) -> str:
+def _relative_time(ts_value: str, now: datetime | None = None) -> str:
     """Compact '5m ago' / '2h 14m ago' / '3d ago' — deterministic deltas so
     LLM readers never have to compute timeline arithmetic themselves."""
     parsed = _parse_iso(str(ts_value or ""))
     if parsed is None:
         return ""
-    delta = (now or datetime.now(timezone.utc)) - parsed
+    delta = (now or datetime.now(UTC)) - parsed
     seconds = int(delta.total_seconds())
     if seconds < 0:
         return "in future"
@@ -128,19 +128,19 @@ def _relative_time(ts_value: str, now: Optional[datetime] = None) -> str:
 @dataclass
 class CommResult:
     ok: bool
-    event_path: Optional[str]
-    inbox_path: Optional[str]
-    tmux_target: Optional[str]
+    event_path: str | None
+    inbox_path: str | None
+    tmux_target: str | None
     recipient: str
     sender: str
     kind: str
     message: str
     task_id: str
-    error: Optional[str] = None
-    sync_path: Optional[str] = None
-    transport: Optional[str] = None
+    error: str | None = None
+    sync_path: str | None = None
+    transport: str | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
             "event_path": self.event_path,
@@ -163,8 +163,8 @@ class AgentComm:
     def __init__(
         self,
         root: Path,
-        config: Optional[MemoryOSConfig] = None,
-        transport: Optional[AgentTransport] = None,
+        config: MemoryOSConfig | None = None,
+        transport: AgentTransport | None = None,
     ):
         self.root = root
         self.config = config or MemoryOSConfig(str(root / "memory_os.config.json"))
@@ -188,11 +188,11 @@ class AgentComm:
     # Registry / target resolution
     # ------------------------------------------------------------------
 
-    def _agent_config(self, agent_id: str) -> Dict[str, Any]:
+    def _agent_config(self, agent_id: str) -> dict[str, Any]:
         registry = load_agent_registry(self.root)
         return dict(registry.get("agent", {}).get(agent_id, {}))
 
-    def _live_delivery_target(self, recipient: str, tmux_target: Optional[str] = None) -> Optional[str]:
+    def _live_delivery_target(self, recipient: str, tmux_target: str | None = None) -> str | None:
         if recipient == "telegram":
             return None
         if tmux_target:
@@ -211,10 +211,10 @@ class AgentComm:
                 return None
         return self._resolve_tmux_target(recipient)
 
-    def _resolve_tmux_target(self, recipient: str, tmux_target: Optional[str] = None) -> str:
+    def _resolve_tmux_target(self, recipient: str, tmux_target: str | None = None) -> str:
         return tmux_target or recipient
 
-    def resolve_delivery_target(self, recipient: str, target: Optional[str] = None) -> str:
+    def resolve_delivery_target(self, recipient: str, target: str | None = None) -> str:
         return self._resolve_tmux_target(recipient, tmux_target=target)
 
     def _multiplexer_available(self) -> bool:
@@ -244,13 +244,13 @@ class AgentComm:
     # Event log + memory sync
     # ------------------------------------------------------------------
 
-    def _append_event(self, record: Dict[str, Any]) -> Path:
+    def _append_event(self, record: dict[str, Any]) -> Path:
         return self.store.append_event(record)
 
     def _inbox_path(self, recipient: str) -> Path:
         return self.store.inbox_path(recipient)
 
-    def _append_inbox_payload(self, recipient: str, record: Dict[str, Any]) -> Path:
+    def _append_inbox_payload(self, recipient: str, record: dict[str, Any]) -> Path:
         return self.store.append_inbox_payload(recipient, record)
 
     # ------------------------------------------------------------------
@@ -259,15 +259,15 @@ class AgentComm:
     # rebases the line-based read cursors so nothing is re-shown or lost.
     # ------------------------------------------------------------------
 
-    def rotate_events(self, keep: int = 1000) -> Optional[Path]:
+    def rotate_events(self, keep: int = 1000) -> Path | None:
         return self.store.rotate_events(keep)
 
-    def rotate_inbox(self, recipient: str, keep: int = 200) -> Optional[Path]:
+    def rotate_inbox(self, recipient: str, keep: int = 200) -> Path | None:
         return self.store.rotate_inbox(recipient, keep)
 
-    def _sync_memory(self, sender: str, recipient: str, kind: str, message: str, task_id: str) -> Optional[str]:
+    def _sync_memory(self, sender: str, recipient: str, kind: str, message: str, task_id: str) -> str | None:
         repo = MemoryRepository(FileSystemMemoryStorage(), self.config)
-        digest_input = f"{sender}\0{recipient}\0{kind}\0{task_id}\0{message}\0{time.time_ns()}".encode("utf-8")
+        digest_input = f"{sender}\0{recipient}\0{kind}\0{task_id}\0{message}\0{time.time_ns()}".encode()
         digest = hashlib.sha1(digest_input).hexdigest()[:10]
         event_id = f"{task_id}:{digest}"
         validate_safe_node_id(event_id, "comm node id")
@@ -293,11 +293,11 @@ class AgentComm:
         """
         return self.store.write_done_signal(task_id, sender, message)
 
-    def get_interactive_prompt(self, agent_id: str, tmux_target: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    def get_interactive_prompt(self, agent_id: str, tmux_target: str | None = None) -> dict[str, Any] | None:
         """Interactive console pane scraping is disabled in lean headless mode."""
         return None
 
-    def answer_interactive_prompt(self, agent_id: str, answer: str, tmux_target: Optional[str] = None) -> None:
+    def answer_interactive_prompt(self, agent_id: str, answer: str, tmux_target: str | None = None) -> None:
         """No-op in lean headless mode."""
         return None
 
@@ -328,9 +328,9 @@ class AgentComm:
         kind: str,
         sender: str = "codex",
         task_id: str = "",
-        tmux_target: Optional[str] = None,
+        tmux_target: str | None = None,
         unlock_buffers: bool = True,
-        worktree_path: Optional[Path] = None,
+        worktree_path: Path | None = None,
         auto_resolve_prompts: bool = True,
     ) -> CommResult:
         validate_safe_id(recipient, "recipient")
@@ -432,9 +432,9 @@ class AgentComm:
         message: str,
         sender: str = "telegram",
         task_id: str = "",
-        tmux_target: Optional[str] = None,
+        tmux_target: str | None = None,
         unlock_buffers: bool = True,
-        worktree_path: Optional[Path] = None,
+        worktree_path: Path | None = None,
         auto_resolve_prompts: bool = True,
     ) -> CommResult:
         validate_safe_id(recipient, "recipient")
@@ -522,7 +522,7 @@ class AgentComm:
                 transport=f"{self.transport.name}:inbox-only",
             )
 
-    def _load_inbox_messages(self, recipient: str) -> tuple[List[Dict[str, Any]], int]:
+    def _load_inbox_messages(self, recipient: str) -> tuple[list[dict[str, Any]], int]:
         """Returns (records, total_line_count). Each record carries _idx = raw line
         number in the append-only inbox file — the stable message id for cursor/read."""
         return self.store.load_inbox_messages(recipient)
@@ -530,7 +530,7 @@ class AgentComm:
     def _cursor_path(self, recipient: str) -> Path:
         return self.store.cursor_path(recipient)
 
-    def _load_inbox_cursor(self, recipient: str, total_lines: Optional[int] = None) -> int:
+    def _load_inbox_cursor(self, recipient: str, total_lines: int | None = None) -> int:
         return self.store.load_inbox_cursor(recipient, total_lines)
 
     def _save_inbox_cursor(self, recipient: str, line: int) -> None:
@@ -548,12 +548,12 @@ class AgentComm:
         self._save_inbox_cursor(recipient, total)
         return True
 
-    def read_message(self, recipient: str, idx: int) -> Optional[Dict[str, Any]]:
+    def read_message(self, recipient: str, idx: int) -> dict[str, Any] | None:
         """Full body of one inbox message by its line index (shown as [#idx] in listings)."""
         validate_safe_id(recipient, "recipient")
         return self.store.read_message(recipient, idx)
 
-    def _load_comm_events(self, with_idx: bool = False) -> List[Dict[str, Any]]:
+    def _load_comm_events(self, with_idx: bool = False) -> list[dict[str, Any]]:
         return self.store.load_comm_events(with_idx)
 
     @property
@@ -563,7 +563,7 @@ class AgentComm:
     def _event_line_count(self) -> int:
         return self.store.event_line_count()
 
-    def _load_tasks(self) -> List[Dict[str, Any]]:
+    def _load_tasks(self) -> list[dict[str, Any]]:
         from memory_os.toolkit.task_kernel import TaskKernel
 
         return TaskKernel(self.root).list_tasks()
@@ -572,16 +572,16 @@ class AgentComm:
         self,
         recipient: str,
         limit: int = 20,
-        task_id: Optional[str] = None,
+        task_id: str | None = None,
         unread_only: bool = True,
         peek: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         validate_safe_id(recipient, "recipient")
         if task_id is not None:
             validate_safe_id(task_id, "task_id")
 
         tasks = self._load_tasks()
-        task_rows: List[Dict[str, Any]] = []
+        task_rows: list[dict[str, Any]] = []
         for task in tasks:
             if task_id and task.get("id") != task_id:
                 continue
@@ -623,7 +623,7 @@ class AgentComm:
             "now": datetime.now(_user_timezone(self.config)).isoformat(timespec="seconds"),
         }
 
-    def status(self) -> Dict[str, Any]:
+    def status(self) -> dict[str, Any]:
         registry = load_agent_registry(self.root)
         agents = registry.get("agent", {})
         user_tz = _user_timezone(self.config)
@@ -633,7 +633,7 @@ class AgentComm:
             if self._agent_config(agent_id).get("kind") in {"cli_agent", "local_model", "script", "shell"}
         }
         comm_events = self._load_comm_events()
-        agent_health: Dict[str, Dict[str, Any]] = {}
+        agent_health: dict[str, dict[str, Any]] = {}
         try:
             from memory_os.toolkit.agent_health import AgentHealthProbe
 
@@ -642,7 +642,7 @@ class AgentComm:
         except Exception:
             agent_health = {}
 
-        quota_state: Dict[str, Any] = {}
+        quota_state: dict[str, Any] = {}
 
         return {
             "multiplexer_available": self._multiplexer_available(),
@@ -659,7 +659,7 @@ class AgentComm:
             "recent_events": comm_events[-10:],
         }
 
-    def feed(self, limit: int = 30, new_only: bool = False) -> List[Dict[str, Any]]:
+    def feed(self, limit: int = 30, new_only: bool = False) -> list[dict[str, Any]]:
         events = self._load_comm_events(with_idx=new_only)
         if new_only:
             cursor = self.store.load_feed_cursor()
@@ -672,7 +672,7 @@ class AgentComm:
         events.sort(key=lambda e: e.get("ts", ""))
         return events[-limit:]
 
-    def resume_report(self, limit: int = 5) -> Dict[str, Any]:
+    def resume_report(self, limit: int = 5) -> dict[str, Any]:
         user_tz = _user_timezone(self.config)
         events = self._load_comm_events()
         events.sort(key=lambda e: e.get("ts", ""))
@@ -689,8 +689,8 @@ class AgentComm:
 
 
 
-def format_inbox_text(inbox: Dict[str, Any]) -> str:
-    lines: List[str] = []
+def format_inbox_text(inbox: dict[str, Any]) -> str:
+    lines: list[str] = []
     lines.append(f"now: {inbox.get('now', '')}")
     lines.append(f"recipient: {inbox['recipient']}")
     lines.append(f"tasks: {inbox['task_count']}")
@@ -725,7 +725,7 @@ def format_inbox_text(inbox: Dict[str, Any]) -> str:
     return "\n".join(lines).rstrip()
 
 
-def format_status_text(status: Dict[str, Any]) -> str:
+def format_status_text(status: dict[str, Any]) -> str:
     lines = [
         f"multiplexer_available: {status['multiplexer_available']}",
         f"transport: {status.get('transport', 'unknown')}",
@@ -777,7 +777,7 @@ def format_status_text(status: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def format_feed_text(events: List[Dict[str, Any]]) -> str:
+def format_feed_text(events: list[dict[str, Any]]) -> str:
     if not events:
         return "=== Memory OS Live Feed ===\n(no inter-agent communication events recorded)"
     user_tz = _user_timezone(MemoryOSConfig())
@@ -795,7 +795,7 @@ def format_feed_text(events: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def format_resume_report(report: Dict[str, Any]) -> str:
+def format_resume_report(report: dict[str, Any]) -> str:
     lines = [
         f"Resume report: {report.get('generated_at', '')}",
         f"Timezone: {report.get('user_timezone', 'unknown')}",

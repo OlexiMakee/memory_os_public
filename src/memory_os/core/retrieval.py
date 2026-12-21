@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Optional
+from typing import Any
 from memory_os.core.core import MemoryOS
 from memory_os.core.interfaces import IMemoryOSConfig
 
@@ -8,7 +8,7 @@ class LayeredRetrieval:
     def __init__(self, config: IMemoryOSConfig):
         self.db = MemoryOS(config)
 
-    def search_nodes(self, query: str, limit: int = 10, type: Optional[str] = None) -> List[Dict[str, Any]]:
+    def search_nodes(self, query: str, limit: int = 10, type: str | None = None) -> list[dict[str, Any]]:
         """FTS5 search across graph nodes."""
         conn = self.db.get_connection()
         try:
@@ -35,7 +35,7 @@ class LayeredRetrieval:
         finally:
             conn.close()
 
-    def get_node_context(self, node_id: str, depth: int = 1) -> Dict[str, Any]:
+    def get_node_context(self, node_id: str, depth: int = 1) -> dict[str, Any]:
         """Hierarchical node summarization query: fetches node and its surrounding edges up to a certain depth."""
         conn = self.db.get_connection()
         try:

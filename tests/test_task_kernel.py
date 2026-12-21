@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, UTC
 
 import pytest
 
@@ -200,13 +200,13 @@ def test_error_cases_for_missing_task_and_invalid_start_state(tmp_path):
 
 
 def test_expire_stale_closes_only_old_chat_tasks(tmp_path):
-    from datetime import timedelta, timezone
+    from datetime import timedelta
     kernel = TaskKernel(tmp_path)
     old_chat = kernel.create("telegram:claude: що там")
     fresh_chat = kernel.create("telegram:codex: тест")
     old_work = kernel.create("Integrate Task Kernel into UI")
 
-    stale_ts = (datetime.now(timezone.utc) - timedelta(hours=30)).isoformat(timespec="seconds")
+    stale_ts = (datetime.now(UTC) - timedelta(hours=30)).isoformat(timespec="seconds")
     for task_id in (old_chat["id"], old_work["id"]):
         task = kernel._load_task(task_id)
         task["updated_at"] = stale_ts

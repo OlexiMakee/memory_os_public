@@ -1,7 +1,7 @@
 import hashlib
 import re
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 
@@ -13,7 +13,7 @@ class PromptRegistry:
         # Read prompts relative to this file's directory
         self.prompts_dir = Path(__file__).resolve().parent / "prompts"
 
-    def _parse_file(self, file_path: Path) -> tuple[Dict[str, Any], str, str]:
+    def _parse_file(self, file_path: Path) -> tuple[dict[str, Any], str, str]:
         """Reads file, computes SHA-256 hash, and splits into frontmatter and body."""
         content = file_path.read_text(encoding="utf-8")
         
@@ -57,7 +57,7 @@ class PromptRegistry:
                     
         return metadata, body_text, sha256
 
-    def list_prompts(self) -> List[Dict[str, Any]]:
+    def list_prompts(self) -> list[dict[str, Any]]:
         """List all prompt files with their parsed frontmatter and SHA-256 hashes."""
         results = []
         if not self.prompts_dir.exists():
@@ -84,7 +84,7 @@ class PromptRegistry:
                 print(f'Ignored exception: {_e}', file=_sys.stderr)
         return results
 
-    def show(self, prompt_id: str) -> Dict[str, Any]:
+    def show(self, prompt_id: str) -> dict[str, Any]:
         """Show full metadata and body for a prompt by ID."""
         if not self.prompts_dir.exists():
             raise FileNotFoundError(f"Prompts directory not found at {self.prompts_dir}")
@@ -104,7 +104,7 @@ class PromptRegistry:
                 
         raise FileNotFoundError(f"Prompt with ID '{prompt_id}' not found.")
 
-    def render(self, prompt_id: str, input_values: Dict[str, str]) -> str:
+    def render(self, prompt_id: str, input_values: dict[str, str]) -> str:
         """Render prompt body with placeholder replacements."""
         prompt_data = self.show(prompt_id)
         body = prompt_data.get("body", "")
@@ -115,7 +115,7 @@ class PromptRegistry:
             
         return re.sub(r"\{\{([a-zA-Z0-9_]+)\}\}", replacer, body)
 
-    def verify(self) -> Dict[str, Any]:
+    def verify(self) -> dict[str, Any]:
         """Verify all prompts conform to the strict schema requirements."""
         ok = True
         errors = []

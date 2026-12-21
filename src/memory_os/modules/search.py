@@ -1,7 +1,7 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import List, Dict, Set, Any, Optional
+from typing import Any
 from memory_os.core.adapters import CodebaseDomainAdapter, DomainAdapterRegistry
 from memory_os.core.interfaces import IMemoryOSConfig, IMemoryStorage
 from memory_os.core.node_stats import NodeStatsStore
@@ -16,9 +16,9 @@ class MemorySearcher:
 
     def __init__(
         self,
-        config: Optional[IMemoryOSConfig] = None,
-        repository: Optional[MemoryRepository] = None,
-        domain_adapters: Optional[DomainAdapterRegistry] = None,
+        config: IMemoryOSConfig | None = None,
+        repository: MemoryRepository | None = None,
+        domain_adapters: DomainAdapterRegistry | None = None,
     ):
         self.config = config or MemoryOSConfig()
         storage = FileSystemMemoryStorage()
@@ -34,10 +34,10 @@ class MemorySearcher:
         if not isinstance(self.codebase_adapter, CodebaseDomainAdapter):
             raise TypeError("codebase domain adapter must be a CodebaseDomainAdapter")
 
-    def _load_nodes(self) -> List[Dict[str, Any]]:
+    def _load_nodes(self) -> list[dict[str, Any]]:
         roots = getattr(self.config, "memory_roots", [self.config.root_dir])
-        seen_ids: Set[str] = set()
-        all_nodes: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        all_nodes: list[dict[str, Any]] = []
 
         for idx, root in enumerate(roots):
             scope = "local" if idx == 0 else ("global" if root == Path.home() / ".memory_os" else "project")
@@ -91,9 +91,9 @@ class MemorySearcher:
 
         return all_nodes
 
-    def _load_edges(self) -> List[Dict[str, Any]]:
+    def _load_edges(self) -> list[dict[str, Any]]:
         roots = getattr(self.config, "memory_roots", [self.config.root_dir])
-        all_edges: List[Dict[str, Any]] = []
+        all_edges: list[dict[str, Any]] = []
         for root in roots:
             edges_path = root / "memory" / "edges.jsonl"
             if edges_path.exists():
@@ -103,12 +103,12 @@ class MemorySearcher:
         return all_edges
 
 
-    def _load_snapshot(self) -> Dict[str, Any]:
+    def _load_snapshot(self) -> dict[str, Any]:
         snapshot_file = self.config.snapshot_file
         return self.storage.load_json(snapshot_file)
 
-    def traverse_graph(self, start_node_ids: Set[str], depth: int, 
-                       nodes_by_id: Dict[str, Dict[str, Any]], edges: List[Dict[str, Any]]) -> Set[str]:
+    def traverse_graph(self, start_node_ids: set[str], depth: int, 
+                       nodes_by_id: dict[str, dict[str, Any]], edges: list[dict[str, Any]]) -> set[str]:
         visited = set(start_node_ids)
         current_level = set(start_node_ids)
 
@@ -142,18 +142,18 @@ class MemorySearcher:
         return visited
 
     def _build_reverse_dep_map(
-        self, items_by_file: Dict[str, Dict[str, Any]]
-    ) -> Dict[str, Set[str]]:
+        self, items_by_file: dict[str, dict[str, Any]]
+    ) -> dict[str, set[str]]:
         return self.codebase_adapter.build_reverse_dependency_map(items_by_file)
 
     def traverse_dependents(
-        self, start_files: Set[str], depth: int,
-        reverse_map: Dict[str, Set[str]]
-    ) -> Set[str]:
+        self, start_files: set[str], depth: int,
+        reverse_map: dict[str, set[str]]
+    ) -> set[str]:
         return self.codebase_adapter.traverse_dependents(start_files, depth, reverse_map)
 
-    def traverse_dependencies(self, start_files: Set[str], depth: int,
-                              items_by_file: Dict[str, Dict[str, Any]]) -> Set[str]:
+    def traverse_dependencies(self, start_files: set[str], depth: int,
+                              items_by_file: dict[str, dict[str, Any]]) -> set[str]:
         return self.codebase_adapter.traverse_dependencies(start_files, depth, items_by_file)
 
     def search_memory(
@@ -164,7 +164,7 @@ class MemorySearcher:
         hybrid: bool = False,
         all_time: bool = False,
         include_superseded: bool = False,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         current_version = getattr(self.repository, "get_version_hash", lambda: "")()
         if current_version and current_version != self._cache_version:
             self._query_cache.clear()
@@ -196,7 +196,7 @@ class MemorySearcher:
         matched_node_ids = set()
         node_scores = {}
         
-        def _confidence_multiplier(node: Dict[str, Any]) -> float:
+        def _confidence_multiplier(node: dict[str, Any]) -> float:
             # Confidence-aware ranking (Phase 3): a 0.2-confidence draft should
             # not outrank a verified fact on lexical overlap alone. Full
             # confidence = 1.0x, zero confidence = 0.5x — downrank, never hide.
@@ -207,7 +207,7 @@ class MemorySearcher:
             return 0.5 + 0.5 * max(0.0, min(1.0, conf))
 
         # Helper for lexical search
-        def _run_lexical_search() -> Dict[str, float]:
+        def _run_lexical_search() -> dict[str, float]:
             res_scores = {}
             sqlite_results = []
             if getattr(self.repository, "indexer", None) and hasattr(self.repository.indexer, "search_graph_nodes"):
@@ -264,7 +264,7 @@ class MemorySearcher:
             return res_scores
 
         # Helper for semantic search
-        def _run_semantic_search(force_embed: bool = False) -> Dict[str, float]:
+        def _run_semantic_search(force_embed: bool = False) -> dict[str, float]:
             sem_scores = {}
             try:
                 from memory_os.toolkit.embedding_provider import EmbeddingProvider, _cosine
@@ -350,7 +350,7 @@ class MemorySearcher:
 
         # Bi-Temporal validity checks (valid_from / valid_until)
         if not all_time:
-            now_iso = datetime.now(timezone.utc).isoformat()
+            now_iso = datetime.now(UTC).isoformat()
             for nid in list(matched_node_ids):
                 node = nodes_by_id.get(nid, {})
                 v_until = node.get("valid_until", "")
@@ -414,12 +414,12 @@ class MemorySearcher:
         traversed_files = self.traverse_dependencies(exact_files, depth, items_by_file)
 
         # Blast radius: files that import the queried files (affected if query target changes)
-        blast_files: Set[str] = set()
+        blast_files: set[str] = set()
         if exact_files:
             reverse_map = self._build_reverse_dep_map(items_by_file)
             blast_files = self.traverse_dependents(exact_files, depth, reverse_map) - exact_files
 
-        def to_node_shape(fp: str, rank: int, match_type: str) -> Dict[str, Any]:
+        def to_node_shape(fp: str, rank: int, match_type: str) -> dict[str, Any]:
             item = items_by_file[fp]
             meta = item["meta"]
             return {
@@ -475,9 +475,9 @@ class MemorySearcher:
 
     def find_failed_attempts(
         self,
-        files: Optional[List[str]] = None,
+        files: list[str] | None = None,
         query: str = "",
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Return active (non-superseded/non-archived) failed_attempt warnings."""
         import re
 
@@ -488,7 +488,7 @@ class MemorySearcher:
         q_low = query.strip().lower()
         q_tokens = {w for w in re.split(r"\W+", q_low) if len(w) >= 3} if q_low else set()
 
-        warnings: List[Dict[str, Any]] = []
+        warnings: list[dict[str, Any]] = []
         for node in self._load_nodes():
             if str(node.get("type", "")).lower() != "failed_attempt":
                 continue
@@ -496,7 +496,7 @@ class MemorySearcher:
                 continue
 
             evidence = [str(ev) for ev in (node.get("evidence") or []) if str(ev).strip()]
-            matched_by: List[str] = []
+            matched_by: list[str] = []
 
             if target_files:
                 for ev in evidence:

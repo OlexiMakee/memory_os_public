@@ -368,7 +368,7 @@ class UIHTTPRequestHandler(BaseHTTPRequestHandler):
             self._send_cors_headers()
             self.end_headers()
             
-            with open(target_file, 'r', encoding='utf-8') as f:
+            with open(target_file, encoding='utf-8') as f:
                 content = f.read()
             
             cfg = self.server.provider.config

@@ -6,14 +6,14 @@ import json
 import shlex
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.toolkit.agent_registry import load_agent_registry
 from memory_os.toolkit.task_kernel import TaskKernel
 
 
 class DaemonHygiene:
-    def __init__(self, root: Path, runtime_control: Optional[Any] = None):
+    def __init__(self, root: Path, runtime_control: Any | None = None):
         self.root = root
         self.runtime_health_path = root / "agent_context" / "agents" / "runtime_health.json"
         self.relay_watch_path = root / "agent_context" / "agents" / "relay_watch.json"
@@ -21,12 +21,12 @@ class DaemonHygiene:
         self.runtime_control = runtime_control
 
     @staticmethod
-    def _write_json(path: Path, payload: Dict[str, Any]) -> None:
+    def _write_json(path: Path, payload: dict[str, Any]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     @staticmethod
-    def _read_json(path: Path) -> Dict[str, Any]:
+    def _read_json(path: Path) -> dict[str, Any]:
         if not path.exists():
             return {}
         try:
@@ -36,7 +36,7 @@ class DaemonHygiene:
 
     # Binaries that constitute a "live" agent process in a pane.
     # A pane whose current_command is not in this set is treated as a ghost.
-    _AGENT_BINARIES: Dict[str, tuple[str, ...]] = {
+    _AGENT_BINARIES: dict[str, tuple[str, ...]] = {
         "claude": ("claude",),
         "codex": ("codex", "codex-code-mode-host"),
         "agy": ("agy",),
@@ -54,7 +54,7 @@ class DaemonHygiene:
             return False
         return executable in expected
 
-    def snapshot_runtime_health(self) -> Dict[str, Any]:
+    def snapshot_runtime_health(self) -> dict[str, Any]:
         registry = load_agent_registry(self.root).get("agent", {})
         payload = {
             "ts": time.time(),
@@ -77,7 +77,7 @@ class DaemonHygiene:
         self._write_json(self.runtime_health_path, payload)
         return payload
 
-    def snapshot_relay_watch(self, done_lag_seconds: float = 300.0) -> Dict[str, Any]:
+    def snapshot_relay_watch(self, done_lag_seconds: float = 300.0) -> dict[str, Any]:
         done_dir = self.root / "agent_context" / "done"
         done_dir.mkdir(parents=True, exist_ok=True)
         kernel = TaskKernel(self.root)
@@ -87,7 +87,7 @@ class DaemonHygiene:
             for event in events
             if event.get("event") == "daemon.done_relay"
         }
-        pending_done: List[Dict[str, Any]] = []
+        pending_done: list[dict[str, Any]] = []
         now = time.time()
         for path in sorted(done_dir.glob("*.json")):
             task_id = path.stem
@@ -112,15 +112,15 @@ class DaemonHygiene:
         self._write_json(self.relay_watch_path, payload)
         return payload
 
-    def check_telegram_daemon(self, stale_after_seconds: float = 120.0) -> Dict[str, Any]:
+    def check_telegram_daemon(self, stale_after_seconds: float = 120.0) -> dict[str, Any]:
         return {"checked": False, "reason": "telegram daemon removed in lean open-source build"}
 
     def reconcile_agent_panes(
         self,
-        runtime_health: Dict[str, Any],
+        runtime_health: dict[str, Any],
         cooldown_seconds: float = 300.0,
-    ) -> Dict[str, Any]:
-        result: Dict[str, Any] = {
+    ) -> dict[str, Any]:
+        result: dict[str, Any] = {
             "checked": bool(runtime_health.get("session_alive")),
             "ghost_agents": [],
             "restarted": [],
@@ -178,7 +178,7 @@ class DaemonHygiene:
         return result
 
 
-    def snapshot_inbox_watchdog(self, lag_seconds: float = 300.0) -> Dict[str, Any]:
+    def snapshot_inbox_watchdog(self, lag_seconds: float = 300.0) -> dict[str, Any]:
         inbox_dir = self.root / "agent_context" / "inbox"
         inbox_dir.mkdir(parents=True, exist_ok=True)
         now = time.time()
@@ -222,7 +222,7 @@ class DaemonHygiene:
             print(f'Ignored exception: {_e}', file=_sys.stderr)
         return True
 
-    def run_once(self) -> Dict[str, Any]:
+    def run_once(self) -> dict[str, Any]:
         runtime_health = self.snapshot_runtime_health()
         return {
             "runtime_health": runtime_health,

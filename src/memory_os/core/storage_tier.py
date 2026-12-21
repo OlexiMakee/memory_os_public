@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.disk_guard import DiskGuard
@@ -27,7 +27,7 @@ from memory_os.core.disk_guard import DiskGuard
 # these don't mark "SQLite breaks," they mark "this project's actual
 # workload (single local agent, occasional swarm bursts) has outgrown the
 # zero-config default," which is a much lower bar.
-DEFAULT_TIER_THRESHOLDS: Dict[str, float] = {
+DEFAULT_TIER_THRESHOLDS: dict[str, float] = {
     "db_mb_tier2": 512,
     "wal_mb_tier2": 64,
     "active_leases_tier2": 4,
@@ -37,10 +37,10 @@ DEFAULT_TIER_THRESHOLDS: Dict[str, float] = {
 @dataclass
 class StorageTierAssessment:
     tier: str  # "sqlite" | "local_postgres" | "cloud_postgres"
-    reasons: List[str] = field(default_factory=list)
-    signals: Dict[str, Any] = field(default_factory=dict)
+    reasons: list[str] = field(default_factory=list)
+    signals: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {"tier": self.tier, "reasons": self.reasons, "signals": self.signals}
 
 
@@ -48,7 +48,7 @@ class StorageTierAdvisor:
     """Read-only. Call assess() to get a tier recommendation; nothing here
     creates a connection, installs anything, or moves data."""
 
-    def __init__(self, config: MemoryOSConfig, thresholds: Optional[Dict[str, float]] = None):
+    def __init__(self, config: MemoryOSConfig, thresholds: dict[str, float] | None = None):
         self.config = config
         self.thresholds = {**DEFAULT_TIER_THRESHOLDS, **(thresholds or {})}
 
@@ -70,7 +70,7 @@ class StorageTierAdvisor:
         snapshot = DiskGuard(self.config).snapshot()
         active_leases = self._active_swarm_leases()
 
-        signals: Dict[str, Any] = {
+        signals: dict[str, Any] = {
             "db_mb": snapshot.sqlite.db_mb,
             "wal_mb": snapshot.sqlite.wal_mb,
             "events_jsonl_mb": snapshot.events_jsonl_mb,
@@ -84,7 +84,7 @@ class StorageTierAdvisor:
             "local_postgres_available": self._local_postgres_available(),
         }
 
-        reasons: List[str] = []
+        reasons: list[str] = []
         tier = "sqlite"
 
         if snapshot.low_disk:

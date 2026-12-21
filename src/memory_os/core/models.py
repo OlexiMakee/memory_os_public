@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field, asdict
 from enum import Enum
-from typing import List, Dict, Any, Optional
-from datetime import datetime, timezone
+from typing import Any
+from datetime import datetime, UTC
 
 class NodeType(str, Enum):
     RULE = "rule"
@@ -40,14 +40,14 @@ class MemoryNode:
     id: str
     type: str  # Kept as str to allow dynamic serialization, validated via NodeType
     summary: str
-    evidence: List[str]
+    evidence: list[str]
     status: str = "draft"
     freshness: str = ""
     trust: str = "unverified"
     domain: str = ""
     protocol_level: int = 0
-    related_nodes: List[str] = field(default_factory=list)
-    tags: List[str] = field(default_factory=list)
+    related_nodes: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
     indexable: bool = True  # if False, link-infer skips this node; still shown in visualization
     valid_from: str = ""
     valid_until: str = ""
@@ -56,7 +56,7 @@ class MemoryNode:
     confidence: float = 1.0
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "MemoryNode":
+    def from_dict(cls, data: dict[str, Any]) -> "MemoryNode":
         return cls(
             id=data.get("id", ""),
             type=data.get("type", ""),
@@ -77,14 +77,14 @@ class MemoryNode:
             confidence=float(data.get("confidence", 1.0) or 1.0),
         )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
-    def is_valid_at(self, timestamp_iso: Optional[str] = None) -> bool:
+    def is_valid_at(self, timestamp_iso: str | None = None) -> bool:
         """Check if node is temporally valid at given ISO timestamp (default: now)."""
         if not self.valid_from and not self.valid_until:
             return True
-        now = timestamp_iso or datetime.now(timezone.utc).isoformat()
+        now = timestamp_iso or datetime.now(UTC).isoformat()
         if self.valid_from and now < self.valid_from:
             return False
         if self.valid_until and now > self.valid_until:
@@ -98,14 +98,14 @@ class MemoryEdge:
     type: str
     domain: str = ""
     confidence: float = 1.0
-    evidence: List[str] = field(default_factory=list)
+    evidence: list[str] = field(default_factory=list)
     reason: str = ""
     origin: str = ""
     valid_from: str = ""
     valid_until: str = ""
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "MemoryEdge":
+    def from_dict(cls, data: dict[str, Any]) -> "MemoryEdge":
         return cls(
             source=data.get("source", ""),
             target=data.get("target", ""),
@@ -119,14 +119,14 @@ class MemoryEdge:
             valid_until=data.get("valid_until", ""),
         )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
-    def is_valid_at(self, timestamp_iso: Optional[str] = None) -> bool:
+    def is_valid_at(self, timestamp_iso: str | None = None) -> bool:
         """Check if edge is temporally valid at given ISO timestamp (default: now)."""
         if not self.valid_from and not self.valid_until:
             return True
-        now = timestamp_iso or datetime.now(timezone.utc).isoformat()
+        now = timestamp_iso or datetime.now(UTC).isoformat()
         if self.valid_from and now < self.valid_from:
             return False
         if self.valid_until and now > self.valid_until:
@@ -139,16 +139,16 @@ class TaskCapsule:
     task: str
     workflow: str
     step: str
-    files_modified: List[str]
-    files_viewed: List[str]
+    files_modified: list[str]
+    files_viewed: list[str]
     context_tokens: int
-    tools_used: List[str]
+    tools_used: list[str]
     hurdles_regression: str
     resolution: str
     lessons_learned: str
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "TaskCapsule":
+    def from_dict(cls, data: dict[str, Any]) -> "TaskCapsule":
         return cls(
             timestamp=data.get("timestamp", ""),
             task=data.get("task", ""),
@@ -163,5 +163,5 @@ class TaskCapsule:
             lessons_learned=data.get("lessons_learned", "")
         )
         
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)

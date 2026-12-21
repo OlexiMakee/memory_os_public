@@ -15,7 +15,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 from memory_os.modules.context import ContextRegistry
 from memory_os.core.config import MemoryOSConfig
@@ -30,13 +30,13 @@ from memory_os.core.storage import FileSystemMemoryStorage
 CHAR_BUDGET_WARNING = 500_000  # chars before --force is required
 CHAR_BUDGET_HARD_CAP = 5_000_000  # absolute ceiling even with --force, to bound memory use
 
-EXCLUDED_DIRS: Set[str] = {
+EXCLUDED_DIRS: set[str] = {
     ".git", ".tmp.driveupload", ".venv", "venv", "venv_auto",
     "node_modules", "__pycache__", ".pytest_cache", "data",
     ".gemini", ".cursor",
 }
 
-SOURCE_SUFFIXES: Set[str] = {
+SOURCE_SUFFIXES: set[str] = {
     ".py", ".js", ".ts", ".css", ".html", ".sql",
     ".md", ".txt", ".json", ".jsonl",
     ".yml", ".yaml", ".toml",
@@ -96,11 +96,11 @@ Rules:
 class RepoCollector:
     """Collects all text source files into a single concatenated block."""
 
-    def __init__(self, project_root: Path, target_dir: Optional[Path] = None):
+    def __init__(self, project_root: Path, target_dir: Path | None = None):
         self.project_root = project_root
         self.scan_root = target_dir if target_dir else project_root
 
-    def collect(self, max_file_bytes: int = 500_000, char_budget: Optional[int] = None) -> str:
+    def collect(self, max_file_bytes: int = 500_000, char_budget: int | None = None) -> str:
         """Walk the project tree and concatenate all source files.
 
         `char_budget`, if given, stops collection as soon as the running
@@ -108,7 +108,7 @@ class RepoCollector:
         everything into memory before GiantScanRunner.run() ever gets a
         chance to check its own budget against the result.
         """
-        blocks: List[str] = []
+        blocks: list[str] = []
         total_chars = 0
         truncated = False
 
@@ -172,7 +172,7 @@ class GraphCollector:
 
     def collect(self) -> str:
         """Load nodes, edges, events and format as a readable block."""
-        sections: List[str] = []
+        sections: list[str] = []
 
         # Nodes
         nodes = self._load_safe(self.config.memory_dir / "nodes.jsonl")
@@ -205,7 +205,7 @@ class GraphCollector:
 
         return "\n".join(sections)
 
-    def _load_safe(self, path: Path) -> List[Dict[str, Any]]:
+    def _load_safe(self, path: Path) -> list[dict[str, Any]]:
         """Load JSONL without crashing on missing files."""
         try:
             return self.storage.load_jsonl(path)
@@ -232,8 +232,8 @@ class GiantScanRunner:
         model: str = "gemini-2.5-pro",
         force: bool = False,
         dry_run: bool = False,
-        target_dir: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        target_dir: str | None = None,
+    ) -> dict[str, Any]:
         """Execute the full Giant Scan pipeline."""
 
         scan_root = None
@@ -327,15 +327,15 @@ class GiantScanRunner:
             "proposals_file": str(self.proposals_path),
         }
 
-    def _write_proposals(self, findings: List[Dict[str, Any]]) -> int:
+    def _write_proposals(self, findings: list[dict[str, Any]]) -> int:
         """Persist findings as draft proposals in JSONL."""
         self.proposals_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Load existing IDs to deduplicate
-        existing_ids: Set[str] = set()
+        existing_ids: set[str] = set()
         if self.proposals_path.exists():
             try:
-                with open(self.proposals_path, "r", encoding="utf-8") as f:
+                with open(self.proposals_path, encoding="utf-8") as f:
                     for line in f:
                         line = line.strip()
                         if not line:
@@ -425,7 +425,7 @@ def main() -> int:
     return 0 if result.get("status") in ("success", "dry_run") else 1
 
 
-def _print_markdown(result: Dict[str, Any]) -> None:
+def _print_markdown(result: dict[str, Any]) -> None:
     """Pretty-print scan results as markdown."""
     status = result.get("status", "unknown")
     print(f"# Giant Scan Report\n")

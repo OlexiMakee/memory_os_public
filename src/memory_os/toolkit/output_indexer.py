@@ -9,9 +9,9 @@ import sqlite3
 import subprocess
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 DEFAULT_THRESHOLD_BYTES = 4096
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
@@ -41,9 +41,9 @@ def sanitize_fts_query(query: str, join_op: str = " ") -> str:
     return " ".join(quoted)
 
 
-def extract_highlights(lines: List[str], limit: int = MAX_HIGHLIGHTS) -> List[str]:
+def extract_highlights(lines: list[str], limit: int = MAX_HIGHLIGHTS) -> list[str]:
     """Extract up to `limit` error/FAIL/WARNING/Traceback lines."""
-    hits: List[str] = []
+    hits: list[str] = []
     seen = set()
     for idx, raw in enumerate(lines, start=1):
         stripped = raw.strip()
@@ -60,15 +60,15 @@ def extract_highlights(lines: List[str], limit: int = MAX_HIGHLIGHTS) -> List[st
 
 
 def chunk_lines_text(
-    lines: List[str],
+    lines: list[str],
     max_lines: int = DEFAULT_CHUNK_LINES,
     max_bytes: int = DEFAULT_CHUNK_BYTES,
-) -> List[Tuple[int, int, str]]:
+) -> list[tuple[int, int, str]]:
     """Split lines into (start_line, end_line, text) blocks."""
     if not lines:
         return [(1, 1, "")]
-    chunks: List[Tuple[int, int, str]] = []
-    buf: List[str] = []
+    chunks: list[tuple[int, int, str]] = []
+    buf: list[str] = []
     buf_bytes = 0
     start_line = 1
 
@@ -92,8 +92,8 @@ class ToolOutputIndexer:
 
     def __init__(
         self,
-        root_dir: Optional[Path | str] = None,
-        db_path: Optional[Path | str] = None,
+        root_dir: Path | str | None = None,
+        db_path: Path | str | None = None,
         max_runs: int = DEFAULT_MAX_RUNS,
         chunk_lines: int = DEFAULT_CHUNK_LINES,
         chunk_bytes: int = DEFAULT_CHUNK_BYTES,
@@ -174,7 +174,7 @@ class ToolOutputIndexer:
         threshold_bytes: int = DEFAULT_THRESHOLD_BYTES,
         max_output_bytes: int = MAX_OUTPUT_BYTES,
         timed_out: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Return passthrough if <= threshold_bytes; else index into FTS5 and return summary."""
         safe_threshold = max(0, int(threshold_bytes))
         safe_cap = max(1, int(max_output_bytes))
@@ -198,7 +198,7 @@ class ToolOutputIndexer:
         lines = output.splitlines()
         chunks = chunk_lines_text(lines, max_lines=self.chunk_lines, max_bytes=self.chunk_bytes)
         run_id = f"run_{uuid.uuid4().hex[:12]}"
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = datetime.now(UTC).isoformat()
 
         conn = self._connect()
         try:
@@ -242,7 +242,7 @@ class ToolOutputIndexer:
         run_id: str,
         match_expr: str,
         limit: int,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         try:
             rows = conn.execute(
                 """
@@ -271,7 +271,7 @@ class ToolOutputIndexer:
             for row in rows
         ]
 
-    def search_output(self, run_id: str, query: str, limit: int = 5) -> Dict[str, Any]:
+    def search_output(self, run_id: str, query: str, limit: int = 5) -> dict[str, Any]:
         """BM25 FTS5 search restricted to `run_id` with safe query sanitization."""
         safe_limit = max(1, int(limit))
         and_expr = sanitize_fts_query(query, join_op=" ")
@@ -312,7 +312,7 @@ class ToolOutputIndexer:
         }
 
 
-def _format_indexed_text(result: Dict[str, Any]) -> str:
+def _format_indexed_text(result: dict[str, Any]) -> str:
     """Format compact telegraphic summary for terminal output."""
     if not result.get("indexed"):
         return str(result.get("output", ""))

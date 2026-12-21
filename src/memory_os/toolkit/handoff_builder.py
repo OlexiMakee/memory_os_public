@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 class HandoffBuilder:
     def __init__(self, root: Path):
         self.root = root
 
-    def _load_nodes(self, limit: int = 10) -> List[Dict[str, Any]]:
+    def _load_nodes(self, limit: int = 10) -> list[dict[str, Any]]:
         nodes_path = self.root / "memory" / "nodes.jsonl"
         if not nodes_path.exists():
             return []
@@ -36,7 +36,7 @@ class HandoffBuilder:
         nodes.sort(key=lambda n: n.get("created_at", ""), reverse=True)
         return nodes[:limit]
 
-    def _list_evidence(self, task_id: str) -> List[str]:
+    def _list_evidence(self, task_id: str) -> list[str]:
         evidence_dir = self.root / "agent_context" / "evidence" / task_id
         if not evidence_dir.exists():
             return []
@@ -45,7 +45,7 @@ class HandoffBuilder:
     def build(
         self,
         task_id: str,
-        output_path: Optional[Path] = None,
+        output_path: Path | None = None,
     ) -> Path:
         from memory_os.toolkit.task_kernel import TaskKernel
 
@@ -62,7 +62,7 @@ class HandoffBuilder:
             output_path = self.root / "agent_context" / "context_packs" / f"handoff_{task_id}.md"
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        lines: List[str] = []
+        lines: list[str] = []
 
         lines.append(f"# Handoff — {task_id}")
         lines.append("")

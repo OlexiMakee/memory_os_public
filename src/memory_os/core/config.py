@@ -2,16 +2,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import Any
 
 from memory_os.core.interfaces import IMemoryOSConfig
 from memory_os.core.safe_id import confine_to_root, validate_safe_id
 from memory_os.toolkit.agent_registry import KNOWN_AGENTS
+from datetime import UTC
 
 class MemoryOSConfig(IMemoryOSConfig):
     """Manages the configuration and paths for Memory OS."""
 
-    def __init__(self, config_path: Optional[str] = None, space: str = "default"):
+    def __init__(self, config_path: str | None = None, space: str = "default"):
         self.space = validate_safe_id(space, "space")
         # 1. Resolve config file path: parameter -> env var -> default project root
         if config_path:
@@ -27,7 +28,7 @@ class MemoryOSConfig(IMemoryOSConfig):
         self.root_dir = self.config_path.parent
         self.data = self._load_config()
 
-    def _load_config(self) -> Dict[str, Any]:
+    def _load_config(self) -> dict[str, Any]:
         if not self.config_path.exists():
             # Fall back to default developer profile values if no config found
             return {
@@ -45,7 +46,7 @@ class MemoryOSConfig(IMemoryOSConfig):
                 }
             }
         try:
-            with open(self.config_path, "r", encoding="utf-8") as f:
+            with open(self.config_path, encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             return {}
@@ -97,7 +98,7 @@ class MemoryOSConfig(IMemoryOSConfig):
         return confine_to_root(val, self.root_dir)
 
     @property
-    def workflows(self) -> List[str]:
+    def workflows(self) -> list[str]:
         return self.data.get("workflows", ["product", "memory_os"])
 
     @property
@@ -149,9 +150,9 @@ class MemoryOSConfig(IMemoryOSConfig):
         return 0.65
 
     @property
-    def memory_roots(self) -> List[Path]:
+    def memory_roots(self) -> list[Path]:
         """Returns ordered list of memory roots for cascade resolution (Local > Configured > Global)."""
-        roots: List[Path] = [self.root_dir]
+        roots: list[Path] = [self.root_dir]
         env_roots = os.environ.get("MEMORY_OS_ROOTS")
         if env_roots:
             for p in env_roots.split(":"):
@@ -178,15 +179,15 @@ class MemoryOSConfig(IMemoryOSConfig):
         return f"memory_os_{slug}_{self.workspace_id[:8]}"
 
     @property
-    def agent_panes(self) -> Dict[str, int]:
+    def agent_panes(self) -> dict[str, int]:
         """Returns mapping of agent IDs to pane indices."""
         res = {agent: i for i, agent in enumerate(KNOWN_AGENTS)}
         res["telegram-chat"] = len(KNOWN_AGENTS)
         return res
 
 
-def user_timezone(config: Optional[Any] = None):
-    from datetime import datetime, timezone
+def user_timezone(config: Any | None = None):
+    from datetime import datetime
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
     data = getattr(config, "data", {}) if config is not None else {}
@@ -198,25 +199,25 @@ def user_timezone(config: Optional[Any] = None):
     ).strip()
     if tz_name:
         if tz_name.upper() == "UTC":
-            return timezone.utc
+            return UTC
         try:
             return ZoneInfo(tz_name)
         except ZoneInfoNotFoundError:
             pass
-    return datetime.now().astimezone().tzinfo or timezone.utc
+    return datetime.now().astimezone().tzinfo or UTC
 
 
-def now_local_iso(config: Optional[Any] = None) -> str:
+def now_local_iso(config: Any | None = None) -> str:
     from datetime import datetime
 
     return datetime.now(user_timezone(config)).replace(microsecond=0).isoformat(timespec="seconds")
 
 
 def parse_timecode(value: Any, assume_tz=None):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     if assume_tz is None:
-        assume_tz = timezone.utc
+        assume_tz = UTC
     if not isinstance(value, str):
         return None
     text = value.strip()

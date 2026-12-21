@@ -17,7 +17,8 @@ import ast
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any
+from collections.abc import Iterable, Sequence
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ class SkepticFinding:
     line: int
     message: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "rule": self.rule,
             "severity": self.severity,
@@ -80,9 +81,9 @@ def _test_func_has_assertion(func_node: ast.AST) -> bool:
     return False
 
 
-def audit_python_source(source: str, rel_path: str) -> List[SkepticFinding]:
+def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
     """Run deterministic AST skeptic checks on a single Python file."""
-    findings: List[SkepticFinding] = []
+    findings: list[SkepticFinding] = []
     try:
         tree = ast.parse(source, filename=rel_path)
     except SyntaxError as exc:
@@ -194,11 +195,11 @@ def audit_python_source(source: str, rel_path: str) -> List[SkepticFinding]:
     return findings
 
 
-def run_skeptic_audit(root: Path, files: Iterable[str]) -> Dict[str, Any]:
+def run_skeptic_audit(root: Path, files: Iterable[str]) -> dict[str, Any]:
     """Audit a batch of changed/target files and return a structured report."""
     root_resolved = Path(root).resolve()
     rel_files = sorted(set(str(f).replace("\\", "/") for f in files if str(f).strip()))
-    findings: List[SkepticFinding] = []
+    findings: list[SkepticFinding] = []
     audited_python = 0
 
     for rel in rel_files:
@@ -246,7 +247,7 @@ def run_skeptic_audit(root: Path, files: Iterable[str]) -> Dict[str, Any]:
     }
 
 
-def skeptic_to_markdown(report: Dict[str, Any]) -> str:
+def skeptic_to_markdown(report: dict[str, Any]) -> str:
     lines = [
         f"### Skeptic Adversarial Audit: **{report['verdict']}**",
         f"- Python files audited: `{report['python_files_audited']}` | Errors: `{report['error_count']}` | Warnings: `{report['warning_count']}`",
@@ -260,7 +261,7 @@ def skeptic_to_markdown(report: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Deterministic Skeptic / Adversarial auditor for AI PRs.")
     parser.add_argument("--root", default=".", help="Repository root.")
     parser.add_argument("files", nargs="+", help="Relative file paths to audit.")

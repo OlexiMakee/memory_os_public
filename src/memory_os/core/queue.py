@@ -1,5 +1,5 @@
 import uuid
-from typing import Optional, Dict, Any, List
+from typing import Any
 from .core import MemoryOS
 
 class TaskQueue:
@@ -47,7 +47,7 @@ class TaskQueue:
         finally:
             conn.close()
 
-    def dequeue(self) -> Optional[Dict[str, Any]]:
+    def dequeue(self) -> dict[str, Any] | None:
         """Fetch the highest priority queued task and mark it as processing."""
         conn = self.db.get_connection()
         try:

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.context_pack import ContextPackBuilder
@@ -100,7 +100,7 @@ class ReleaseCheck:
     detail: str
     severity: str = "error"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "ok": self.ok,
@@ -115,11 +115,11 @@ class ReleaseChecker:
     def __init__(self, config: MemoryOSConfig):
         self.config = config
 
-    def run(self, target: str = "private") -> Dict[str, Any]:
+    def run(self, target: str = "private") -> dict[str, Any]:
         if target not in {"private", "public"}:
             raise ValueError(f"unsupported release-check target: {target}")
 
-        checks: List[ReleaseCheck] = [
+        checks: list[ReleaseCheck] = [
             self._check_validate(),
             self._check_default_security(),
             self._check_context_privacy(),
@@ -208,7 +208,7 @@ class ReleaseChecker:
             self.config.root_dir / "src" / "memory_os" / "cli.py",
             self.config.root_dir / "pyproject.toml",
         ]
-        hits: List[str] = []
+        hits: list[str] = []
         compiled = [re.compile(p) for p in STALE_DOC_PATTERNS]
         for root in roots:
             files = [root] if root.is_file() else list(root.glob("**/*")) if root.is_dir() else []
@@ -263,7 +263,7 @@ class ReleaseChecker:
             Path("core/storage.py"),
             Path("core/interfaces.py"),
         }
-        hits: List[str] = []
+        hits: list[str] = []
         for path in source_root.rglob("*.py"):
             rel = path.relative_to(source_root)
             if rel in allowed:
@@ -457,7 +457,7 @@ class ReleaseChecker:
 
     def _check_public_clean_room(self) -> ReleaseCheck:
         """Verify public release tree contains no non-core personal/host-coupled artifacts."""
-        violations: List[str] = []
+        violations: list[str] = []
         for rel_path in CLEAN_ROOM_FORBIDDEN_PATHS:
             if (self.config.root_dir / rel_path).exists():
                 violations.append(f"forbidden-path:{rel_path}")

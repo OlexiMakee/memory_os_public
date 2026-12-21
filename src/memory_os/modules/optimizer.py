@@ -1,4 +1,4 @@
-from typing import Dict, Any, List, Optional
+from typing import Any
 from memory_os.core.core import MemoryOS
 
 class RouteOptimizer:
@@ -7,7 +7,7 @@ class RouteOptimizer:
     def __init__(self, memory_os: MemoryOS):
         self.memory_os = memory_os
 
-    def analyze_metrics(self, prompt_name: str, limit: int = 50) -> List[Dict[str, Any]]:
+    def analyze_metrics(self, prompt_name: str, limit: int = 50) -> list[dict[str, Any]]:
         """Query average latency, cost, and cache ratio for each model/version."""
         conn = self.memory_os.get_connection()
         try:
@@ -34,7 +34,7 @@ class RouteOptimizer:
         finally:
             conn.close()
 
-    def recommend_route(self, prompt_name: str, max_cost_cap: float = 0.05, max_error_threshold: float = 0.1) -> Optional[Dict[str, Any]]:
+    def recommend_route(self, prompt_name: str, max_cost_cap: float = 0.05, max_error_threshold: float = 0.1) -> dict[str, Any] | None:
         """Suggest the best provider/model based on lowest cost and latency meeting thresholds."""
         stats = self.analyze_metrics(prompt_name)
         if not stats:

@@ -15,11 +15,11 @@ import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 
-DEFAULT_RESOURCES_CONFIG: Dict[str, float] = {
+DEFAULT_RESOURCES_CONFIG: dict[str, float] = {
     "min_free_disk_mb": 2048,
     "max_sqlite_db_mb": 256,
     "max_sqlite_wal_mb": 64,
@@ -44,7 +44,7 @@ def _patch_line_id(line: str) -> str:
         return ""
 
 
-def _is_full_snapshot(rollback: Dict[str, Any]) -> bool:
+def _is_full_snapshot(rollback: dict[str, Any]) -> bool:
     return any(key in rollback for key in ("nodes", "edges", "events"))
 
 
@@ -52,9 +52,9 @@ class _CompactSinks:
     def __init__(self, dry_run: bool, kept: Path, archive: Path, rollback: Path):
         self._dry_run = dry_run
         self._paths = {"kept": kept, "archive": archive, "rollback": rollback}
-        self._handles: Dict[str, Any] = {}
+        self._handles: dict[str, Any] = {}
 
-    def write(self, name: str, record: Dict[str, Any]) -> None:
+    def write(self, name: str, record: dict[str, Any]) -> None:
         if self._dry_run:
             return
         handle = self._handles.get(name)
@@ -72,7 +72,7 @@ class _CompactSinks:
             self._paths[name].unlink(missing_ok=True)
 
 
-DEFAULT_MEMORY_CONFIG: Dict[str, float] = {
+DEFAULT_MEMORY_CONFIG: dict[str, float] = {
     "events_soft_limit_mb": 16,
     "patches_soft_limit_mb": 256,
 }
@@ -87,7 +87,7 @@ class SQLiteFileHealth:
     exceeds_max_db: bool
     exceeds_max_wal: bool
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "db_path": self.db_path,
             "db_mb": self.db_mb,
@@ -108,7 +108,7 @@ class DiskSnapshot:
     patches_jsonl_mb: float
     patches_soft_limit_mb: float
     sqlite: SQLiteFileHealth
-    growth_mb_per_hour: Optional[float]
+    growth_mb_per_hour: float | None
     low_disk: bool
     exceeds_max_jsonl: bool
     events_soft_limit_exceeded: bool
@@ -130,7 +130,7 @@ class DiskSnapshot:
             return "hot"
         return "cool"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "timestamp": self.timestamp,
             "free_disk_mb": self.free_disk_mb,
@@ -155,11 +155,11 @@ class DiskGuard:
 
     def __init__(self, config: MemoryOSConfig):
         self.config = config
-        self.settings: Dict[str, float] = {
+        self.settings: dict[str, float] = {
             **DEFAULT_RESOURCES_CONFIG,
             **config.data.get("resources", {}),
         }
-        self.memory_settings: Dict[str, float] = {
+        self.memory_settings: dict[str, float] = {
             **DEFAULT_MEMORY_CONFIG,
             **config.data.get("memory", {}),
         }
@@ -210,7 +210,7 @@ class DiskGuard:
         except (FileNotFoundError, OSError):
             return 0.0
 
-    def _load_previous(self) -> Optional[Dict[str, Any]]:
+    def _load_previous(self) -> dict[str, Any] | None:
         if not self.state_file.exists():
             return None
         try:
@@ -218,7 +218,7 @@ class DiskGuard:
         except Exception:
             return None
 
-    def _save_state(self, timestamp: float, tracked_mb: float, growth_mb_per_hour: Optional[float] = None) -> None:
+    def _save_state(self, timestamp: float, tracked_mb: float, growth_mb_per_hour: float | None = None) -> None:
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
         try:
             self.state_file.write_text(
@@ -282,7 +282,7 @@ class DiskGuard:
         self._save_state(now, tracked_mb, growth_mb_per_hour)
         return result
 
-    def compact_patches(self, dry_run: bool = False) -> Dict[str, Any]:
+    def compact_patches(self, dry_run: bool = False) -> dict[str, Any]:
         """Archive superseded patch rows and externalize full-graph rollback snapshots.
 
         Streams the log twice with bounded memory, so multi-GB histories can be
@@ -295,8 +295,8 @@ class DiskGuard:
             return {"ok": True, "dry_run": dry_run, "action": "patch_archive", "detail": "patches.jsonl missing"}
 
         with FileSystemMemoryStorage()._locked(patches_path, "ex"):
-            latest_line_by_id: Dict[str, int] = {}
-            with open(patches_path, "r", encoding="utf-8") as handle:
+            latest_line_by_id: dict[str, int] = {}
+            with open(patches_path, encoding="utf-8") as handle:
                 for idx, line in enumerate(handle):
                     patch_id = _patch_line_id(line)
                     if patch_id:
@@ -315,7 +315,7 @@ class DiskGuard:
                 archive_dir.mkdir(parents=True, exist_ok=True)
             sinks = _CompactSinks(dry_run, tmp_path, archive_path, rollback_archive_path)
             try:
-                with open(patches_path, "r", encoding="utf-8") as handle:
+                with open(patches_path, encoding="utf-8") as handle:
                     for idx, line in enumerate(handle):
                         if not line.strip():
                             continue
@@ -362,7 +362,7 @@ class DiskGuard:
             os.replace(tmp_path, patches_path)
             return result
 
-    def compact(self, dry_run: bool = False) -> Dict[str, Any]:
+    def compact(self, dry_run: bool = False) -> dict[str, Any]:
         """Run bounded local resource compaction actions."""
         patch_archive = self.compact_patches(dry_run=dry_run)
         return {

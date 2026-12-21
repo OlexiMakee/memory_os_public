@@ -13,14 +13,15 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.exceptions import TelemetryBudgetExceeded
 
 TELEMETRY_TABLES: Sequence[str] = ("memory_os_telemetry", "memory_os_performance")
 
-DEFAULT_TELEMETRY_CONFIG: Dict[str, Any] = {
+DEFAULT_TELEMETRY_CONFIG: dict[str, Any] = {
     "enabled": True,
     "raw_payloads": False,
     "min_level": "INFO",
@@ -41,7 +42,7 @@ class TableBudget:
     over_cap: bool
     warn_cap: bool
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "table": self.table,
             "row_count": self.row_count,
@@ -54,10 +55,10 @@ class TableBudget:
 class TelemetryPolicy:
     """Bounded-growth policy for telemetry/performance tables in the shared SQLite DB."""
 
-    def __init__(self, config: MemoryOSConfig, db_path: Optional[Path] = None):
+    def __init__(self, config: MemoryOSConfig, db_path: Path | None = None):
         self.config = config
         self.db_path = Path(db_path) if db_path is not None else config.db_path
-        self.settings: Dict[str, Any] = {
+        self.settings: dict[str, Any] = {
             **DEFAULT_TELEMETRY_CONFIG,
             **config.data.get("telemetry", {}),
         }
@@ -106,7 +107,7 @@ class TelemetryPolicy:
                 f"telemetry DB is {self.db_size_mb()} MB (cap {self.settings['max_db_mb']} MB); prune before writing more"
             )
 
-    def prune(self, conn: sqlite3.Connection, table: str) -> Dict[str, int]:
+    def prune(self, conn: sqlite3.Connection, table: str) -> dict[str, int]:
         """Delete rows older than retention_days, then trim oldest rows beyond max_rows_per_table."""
         retention_days = int(self.settings["retention_days"])
         max_rows = int(self.settings["max_rows_per_table"])
@@ -136,7 +137,7 @@ class TelemetryPolicy:
 
         return {"deleted_by_retention": deleted_by_retention, "deleted_by_cap": deleted_by_cap}
 
-    def audit(self, conn: sqlite3.Connection, tables: Sequence[str] = TELEMETRY_TABLES) -> Dict[str, Any]:
+    def audit(self, conn: sqlite3.Connection, tables: Sequence[str] = TELEMETRY_TABLES) -> dict[str, Any]:
         budgets = [self.table_budget(conn, t) for t in tables]
         return {
             "enabled": self.enabled,

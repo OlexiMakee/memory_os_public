@@ -16,7 +16,7 @@ import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.evidence import EvidenceStore
@@ -31,7 +31,7 @@ class GateCheck:
     detail: str
     blocking: bool = True
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "ok": self.ok,
@@ -42,12 +42,12 @@ class GateCheck:
 
 @dataclass
 class CIGateOptions:
-    task_id: Optional[str] = None
+    task_id: str | None = None
     require_evidence: bool = True
     security_profile: str = "default"
-    max_changed_files: Optional[int] = None
-    sarif_out: Optional[Path] = None
-    pr_comment_out: Optional[Path] = None
+    max_changed_files: int | None = None
+    sarif_out: Path | None = None
+    pr_comment_out: Path | None = None
     fail_on_warnings: bool = False
 
 
@@ -57,10 +57,10 @@ class CIGateRunner:
     def __init__(self, config: MemoryOSConfig):
         self.config = config
 
-    def run(self, options: Optional[CIGateOptions] = None) -> Dict[str, Any]:
+    def run(self, options: CIGateOptions | None = None) -> dict[str, Any]:
         opts = options or CIGateOptions()
-        checks: List[GateCheck] = []
-        artifacts_written: List[str] = []
+        checks: list[GateCheck] = []
+        artifacts_written: list[str] = []
 
         # 1. Deterministic Evidence Verification
         evidence_check, resolved_task_id = self._run_evidence_check(
@@ -127,7 +127,7 @@ class CIGateRunner:
         warnings = [c for c in checks if not c.ok and not c.blocking]
         passed = not blocking_failures
 
-        report: Dict[str, Any] = {
+        report: dict[str, Any] = {
             "ok": passed,
             "verdict": "PASS" if passed else "BLOCK",
             "task_id": resolved_task_id,
@@ -149,9 +149,9 @@ class CIGateRunner:
     def _run_evidence_check(
         self,
         *,
-        task_id: Optional[str],
+        task_id: str | None,
         require_evidence: bool,
-    ) -> tuple[GateCheck, Optional[str]]:
+    ) -> tuple[GateCheck, str | None]:
         store = EvidenceStore(self.config)
         resolved = task_id or self._discover_latest_task_id()
 
@@ -198,7 +198,7 @@ class CIGateRunner:
         )
         return GateCheck(name="evidence-verify", ok=ok, detail=detail, blocking=True), resolved
 
-    def _discover_latest_task_id(self) -> Optional[str]:
+    def _discover_latest_task_id(self) -> str | None:
         evidence_dir = self.config.root_dir / "agent_context" / "evidence"
         if not evidence_dir.is_dir():
             return None
@@ -210,7 +210,7 @@ class CIGateRunner:
         return bundles[0].parent.name if bundles else None
 
 
-def render_pr_comment(report: Dict[str, Any]) -> str:
+def render_pr_comment(report: dict[str, Any]) -> str:
     """Render a concise, zero-noise Markdown PR verification summary."""
     verdict = report.get("verdict", "BLOCK")
     badge = "PASS" if verdict == "PASS" else "BLOCKED"
@@ -232,7 +232,7 @@ def render_pr_comment(report: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Memory OS deterministic CI/PR verification gate.")
     parser.add_argument("--root", default=".", help="Repository root directory.")
     parser.add_argument("--config", default=None, help="Optional path to memory_os.config.json.")

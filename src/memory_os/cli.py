@@ -8,14 +8,12 @@ from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 import shutil
 import sys
 import os
-from datetime import timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-UTC = timezone.utc
 
 from memory_os.cli_groups.task_cmds import cmd_task, cmd_plan, cmd_dispatch, cmd_comm, cmd_handoff
 from memory_os.cli_groups.memory_cmds import cmd_snapshot, cmd_change_size, cmd_compact, cmd_sync, cmd_compress, cmd_link_infer, cmd_prune, cmd_transition, cmd_graph_map, cmd_query, cmd_backlinks, cmd_memory_browse, cmd_memory_write, cmd_memory_log, cmd_memory_show, cmd_memory_revert, cmd_memory_health, cmd_memory_curate, cmd_memory_dedup_candidates, cmd_memory_merge_preview, cmd_memory_merge_apply, cmd_unlinked, cmd_stats, cmd_rag, cmd_ingest_transcript, cmd_search, cmd_db_optimize

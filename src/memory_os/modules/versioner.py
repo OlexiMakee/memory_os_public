@@ -1,11 +1,10 @@
 import hashlib
-from typing import Dict, Optional
 
 class PromptVersioner:
     """Manages prompt template registries, versions, and SHA-256 integrity mapping."""
 
     def __init__(self):
-        self._registry: Dict[str, Dict[str, str]] = {}
+        self._registry: dict[str, dict[str, str]] = {}
 
     def register_prompt(self, name: str, version: str, template_text: str):
         """Register a prompt template under a specific version string."""
@@ -15,7 +14,7 @@ class PromptVersioner:
             "hash": self.compute_hash(template_text)
         }
 
-    def get_prompt(self, name: str) -> Optional[Dict[str, str]]:
+    def get_prompt(self, name: str) -> dict[str, str] | None:
         """Get registered prompt details (version, template, hash)."""
         return self._registry.get(name)
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from memory_os.core.toml_compat import load_toml_path
 
@@ -31,7 +31,7 @@ def load_agent_registry(
     *,
     fallback_to_main: bool = False,
     strict: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Load the complete registry document while preserving TOML order."""
     path = agent_registry_path(root, fallback_to_main=fallback_to_main)
     if not path.exists():

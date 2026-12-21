@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Mapping, Optional
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Mapping
 
 
 LIMIT_STATUSES = {"quota_exhausted", "rate_limited"}
@@ -13,12 +14,12 @@ MODEL_GROUP_LABELS = {
 }
 
 
-def coerce_reset_datetime(value: Any) -> Optional[datetime]:
+def coerce_reset_datetime(value: Any) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, (int, float)):
         try:
-            return datetime.fromtimestamp(float(value), timezone.utc)
+            return datetime.fromtimestamp(float(value), UTC)
         except (OSError, OverflowError, ValueError):
             return None
     if isinstance(value, str):
@@ -27,20 +28,20 @@ def coerce_reset_datetime(value: Any) -> Optional[datetime]:
             return None
         try:
             if raw.replace(".", "", 1).isdigit():
-                return datetime.fromtimestamp(float(raw), timezone.utc)
+                return datetime.fromtimestamp(float(raw), UTC)
             return datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError:
             return None
     return None
 
 
-def format_reset_timer(reset_at: Any, now: Optional[datetime] = None) -> str:
+def format_reset_timer(reset_at: Any, now: datetime | None = None) -> str:
     reset_dt = coerce_reset_datetime(reset_at)
     if reset_dt is None:
         return "limit active"
-    now_dt = now or datetime.now(timezone.utc)
+    now_dt = now or datetime.now(UTC)
     if reset_dt.tzinfo is None:
-        reset_dt = reset_dt.replace(tzinfo=timezone.utc)
+        reset_dt = reset_dt.replace(tzinfo=UTC)
     delta = reset_dt - now_dt
     if delta.total_seconds() <= 0:
         return "reset pending"
@@ -51,9 +52,9 @@ def format_reset_timer(reset_at: Any, now: Optional[datetime] = None) -> str:
 
 def format_agent_limit_summary(
     spec: Mapping[str, Any],
-    health: Optional[Mapping[str, Any]] = None,
-    state: Optional[Mapping[str, Any]] = None,
-    now: Optional[datetime] = None,
+    health: Mapping[str, Any] | None = None,
+    state: Mapping[str, Any] | None = None,
+    now: datetime | None = None,
 ) -> str:
     if not _should_show_meter(spec):
         return "5h:n/a | Week:n/a"
@@ -85,7 +86,7 @@ def format_agent_limit_summary(
     return f"5h:{five_hour or missing_window} | Week:{week or missing_window}"
 
 
-def format_model_group_limit_summary(state: Optional[Mapping[str, Any]] = None) -> str:
+def format_model_group_limit_summary(state: Mapping[str, Any] | None = None) -> str:
     state_map = state or {}
     groups = state_map.get("model_groups")
     if not isinstance(groups, Mapping):
@@ -114,8 +115,8 @@ def format_model_group_limit_summary(state: Optional[Mapping[str, Any]] = None) 
 
 def resolve_active_usage_state(
     agent_id: str,
-    state: Optional[Mapping[str, Any]] = None,
-) -> tuple[Mapping[str, Any], Optional[str]]:
+    state: Mapping[str, Any] | None = None,
+) -> tuple[Mapping[str, Any], str | None]:
     state_map = state or {}
     groups = state_map.get("model_groups")
     if not isinstance(groups, Mapping) or not groups:
@@ -158,9 +159,9 @@ def resolve_active_usage_state(
 
 
 def agent_limit_active(
-    health: Optional[Mapping[str, Any]] = None,
-    state: Optional[Mapping[str, Any]] = None,
-    now: Optional[datetime] = None,
+    health: Mapping[str, Any] | None = None,
+    state: Mapping[str, Any] | None = None,
+    now: datetime | None = None,
 ) -> bool:
     return _infer_active_exhausted_window(health or {}, state or {}, now) is not None
 
@@ -174,15 +175,15 @@ def _should_show_meter(spec: Mapping[str, Any]) -> bool:
 def _infer_active_exhausted_window(
     health: Mapping[str, Any],
     state: Mapping[str, Any],
-    now: Optional[datetime],
-) -> Optional[str]:
+    now: datetime | None,
+) -> str | None:
     if state.get("has_limit") is False and state.get("usage_harvested_at"):
         return None
     status = str(health.get("status", ""))
     reset_dt = coerce_reset_datetime(state.get("reset_at"))
-    now_dt = now or datetime.now(timezone.utc)
+    now_dt = now or datetime.now(UTC)
     if reset_dt is not None and reset_dt.tzinfo is None:
-        reset_dt = reset_dt.replace(tzinfo=timezone.utc)
+        reset_dt = reset_dt.replace(tzinfo=UTC)
 
     state_limit_active = state.get("has_limit") is True and (reset_dt is None or reset_dt > now_dt)
     if status not in LIMIT_STATUSES and not state_limit_active:
@@ -195,7 +196,7 @@ def _infer_active_exhausted_window(
     return "5h"
 
 
-def _window_percent(window: str, *sources: Mapping[str, Any]) -> Optional[str]:
+def _window_percent(window: str, *sources: Mapping[str, Any]) -> str | None:
     for source in sources:
         value = _extract_window_value(window, source)
         percent = _coerce_percent(value)
@@ -253,7 +254,7 @@ def _window_keys(window: str) -> list[str]:
     return ["week", "weekly"]
 
 
-def _coerce_percent(value: Any) -> Optional[str]:
+def _coerce_percent(value: Any) -> str | None:
     ratio = False
     if isinstance(value, Mapping):
         if "ratio" not in value:

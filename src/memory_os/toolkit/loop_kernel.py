@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 _LOOPS_FILE = "agent_context/loops.jsonl"
 _VALID_STATUSES = {"running", "passed", "failed", "abandoned"}
@@ -19,7 +19,7 @@ _VALID_VERDICTS = {"pass", "fail"}
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _short_id() -> str:
@@ -34,22 +34,22 @@ class LoopPolicy:
 
 
 class LoopKernel:
-    def __init__(self, root: Path, policy: Optional[LoopPolicy] = None):
+    def __init__(self, root: Path, policy: LoopPolicy | None = None):
         self.root = root
         self.policy = policy or LoopPolicy()
         self.path = root / _LOOPS_FILE
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
-    def _append(self, record: Dict[str, Any]) -> None:
+    def _append(self, record: dict[str, Any]) -> None:
         payload = dict(record)
         payload.setdefault("ts", _now_iso())
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
-    def _records(self) -> List[Dict[str, Any]]:
+    def _records(self) -> list[dict[str, Any]]:
         if not self.path.exists():
             return []
-        rows: List[Dict[str, Any]] = []
+        rows: list[dict[str, Any]] = []
         for line in self.path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
@@ -60,8 +60,8 @@ class LoopKernel:
                 continue
         return rows
 
-    def attempts(self, task_id: str) -> List[Dict[str, Any]]:
-        attempts: Dict[str, Dict[str, Any]] = {}
+    def attempts(self, task_id: str) -> list[dict[str, Any]]:
+        attempts: dict[str, dict[str, Any]] = {}
         for rec in self._records():
             if rec.get("task_id") != task_id:
                 continue
@@ -79,8 +79,8 @@ class LoopKernel:
         agent_id: str,
         *,
         runtime: str = "unknown",
-        workspace: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        workspace: str | None = None,
+    ) -> dict[str, Any]:
         existing = self.attempts(task_id)
         if len(existing) >= self.policy.max_attempts:
             raise RuntimeError(f"retry budget exhausted for {task_id}")
@@ -106,7 +106,7 @@ class LoopKernel:
         verifier: str,
         verdict: str,
         feedback: str = "",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if verdict not in _VALID_VERDICTS:
             raise ValueError(f"verdict must be one of {sorted(_VALID_VERDICTS)}")
         status = "passed" if verdict == "pass" else "failed"
@@ -122,7 +122,7 @@ class LoopKernel:
         self._append(record)
         return record
 
-    def abandon_attempt(self, task_id: str, attempt_id: str, reason: str) -> Dict[str, Any]:
+    def abandon_attempt(self, task_id: str, attempt_id: str, reason: str) -> dict[str, Any]:
         record = {
             "event": "loop.attempt_abandoned",
             "task_id": task_id,
@@ -133,7 +133,7 @@ class LoopKernel:
         self._append(record)
         return record
 
-    def decision(self, task_id: str) -> Dict[str, Any]:
+    def decision(self, task_id: str) -> dict[str, Any]:
         attempts = self.attempts(task_id)
         if any(attempt.get("status") == "passed" for attempt in attempts):
             return {"action": "complete", "reason": "verifier passed", "attempts": len(attempts)}

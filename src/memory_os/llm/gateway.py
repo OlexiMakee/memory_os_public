@@ -1,4 +1,3 @@
-from typing import Dict
 from .base import LLMProvider
 from .types import LLMRequest, LLMResponse
 
@@ -6,7 +5,7 @@ class LLMGateway:
     """Central interface for calling LLMs across different providers."""
     
     def __init__(self):
-        self.providers: Dict[str, LLMProvider] = {}
+        self.providers: dict[str, LLMProvider] = {}
 
     def register(self, provider: LLMProvider):
         self.providers[provider.name] = provider

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.models import MemoryEdge, MemoryNode
@@ -13,12 +13,12 @@ from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.modules.search import MemorySearcher
 
 
-def _load_graph(config: MemoryOSConfig) -> Tuple[List[MemoryNode], List[MemoryEdge]]:
+def _load_graph(config: MemoryOSConfig) -> tuple[list[MemoryNode], list[MemoryEdge]]:
     repo = MemoryRepository(FileSystemMemoryStorage(), config)
     return repo.get_nodes(), repo.get_edges()
 
 
-def _resolve_node(nodes: List[MemoryNode], query: str) -> Optional[MemoryNode]:
+def _resolve_node(nodes: list[MemoryNode], query: str) -> MemoryNode | None:
     """Resolve a query string to the best matching MemoryNode."""
     q = query.strip()
     if not q:
@@ -59,7 +59,7 @@ def _edge_origin(edge: MemoryEdge) -> str:
     return edge.origin if edge.origin in {"EXTRACTED", "INFERRED", "EXPLICIT"} else "UNSPECIFIED"
 
 
-def explain_node(config: MemoryOSConfig, query: str) -> Dict[str, Any]:
+def explain_node(config: MemoryOSConfig, query: str) -> dict[str, Any]:
     """Inspect a node's details, neighbors, degree, and failed_attempt warnings."""
     nodes, edges = _load_graph(config)
     node = _resolve_node(nodes, query)
@@ -114,10 +114,10 @@ def explain_node(config: MemoryOSConfig, query: str) -> Dict[str, Any]:
 
 
 def _build_adjacency(
-    edges: List[MemoryEdge],
+    edges: list[MemoryEdge],
     directed: bool = False,
-) -> Dict[str, List[Tuple[str, str, str, str]]]:
-    adj: Dict[str, List[Tuple[str, str, str, str]]] = defaultdict(list)
+) -> dict[str, list[tuple[str, str, str, str]]]:
+    adj: dict[str, list[tuple[str, str, str, str]]] = defaultdict(list)
     for edge in edges:
         origin = _edge_origin(edge)
         adj[edge.source].append((edge.target, edge.type, origin, "out"))
@@ -132,7 +132,7 @@ def shortest_path(
     target_query: str,
     max_depth: int = 8,
     directed: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Find shortest BFS path between two nodes up to max_depth hops."""
     nodes, edges = _load_graph(config)
     src = _resolve_node(nodes, source_query)
@@ -165,8 +165,8 @@ def shortest_path(
         }
 
     adj = _build_adjacency(edges, directed=directed)
-    queue: deque[Tuple[str, int]] = deque([(src.id, 0)])
-    parent: Dict[str, Tuple[str, str, str, str]] = {}
+    queue: deque[tuple[str, int]] = deque([(src.id, 0)])
+    parent: dict[str, tuple[str, str, str, str]] = {}
     visited = {src.id}
 
     while queue:
@@ -179,7 +179,7 @@ def shortest_path(
             visited.add(nxt)
             parent[nxt] = (curr, rel, origin, direction)
             if nxt == tgt.id:
-                hops: List[Dict[str, str]] = []
+                hops: list[dict[str, str]] = []
                 cursor = tgt.id
                 while cursor in parent:
                     prev, r, orig, dirn = parent[cursor]
@@ -213,7 +213,7 @@ def shortest_path(
     }
 
 
-def graph_report(config: MemoryOSConfig, top_n: int = 10) -> Dict[str, Any]:
+def graph_report(config: MemoryOSConfig, top_n: int = 10) -> dict[str, Any]:
     """Compute structural summary of the memory graph (god nodes, origins, clusters)."""
     nodes, edges = _load_graph(config)
     in_deg: Counter[str] = Counter()
@@ -225,7 +225,7 @@ def graph_report(config: MemoryOSConfig, top_n: int = 10) -> Dict[str, Any]:
         in_deg[edge.target] += 1
         origins[_edge_origin(edge)] += 1
 
-    node_rows: List[Dict[str, Any]] = []
+    node_rows: list[dict[str, Any]] = []
     clusters: Counter[str] = Counter()
     isolated = 0
 

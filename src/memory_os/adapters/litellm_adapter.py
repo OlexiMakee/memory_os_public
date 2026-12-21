@@ -1,7 +1,7 @@
 """Lazy LiteLLM bridge for RuntimeDecision-style routing outputs."""
 
 import importlib.util
-from typing import Any, Dict
+from typing import Any
 
 
 def is_available() -> bool:
@@ -30,7 +30,7 @@ def _extract_completion_text(response: Any) -> str:
 
 
 class LiteLLMAdapter:
-    def complete(self, decision: Any, prompt: str) -> Dict[str, Any]:
+    def complete(self, decision: Any, prompt: str) -> dict[str, Any]:
         if not is_available():
             return {"ok": False, "detail": "litellm package not installed"}
 
@@ -64,5 +64,5 @@ class LiteLLMAdapter:
             "provider": provider,
         }
 
-    def audit(self) -> Dict[str, Any]:
+    def audit(self) -> dict[str, Any]:
         return {"available": is_available()}
