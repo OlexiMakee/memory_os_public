@@ -67,3 +67,64 @@ def test_reindex_after_change_touches_only_new_lines(tmp_path, monkeypatch):
     assert added[0]["freshness"] == "2026-02-02T00:00:00+00:00"
     assert edges_after[: len(edges_before)] == edges_before
     assert len(edges_after) == len(edges_before) + 1
+
+
+def _multi_emitter_tree(root: Path) -> None:
+    docs = root / "src" / "docs"
+    docs.mkdir()
+    (docs / "README.md").write_text("# Index\n\nSee [plan](plan.md) and [catalog](catalog.md).\n", encoding="utf-8")
+    (docs / "plan.md").write_text("# Plan\n\nUses [catalog](catalog.md).\n", encoding="utf-8")
+    (docs / "catalog.md").write_text("# Catalog\n\nBack to [index](README.md).\n", encoding="utf-8")
+    (root / "src" / "c.py").write_text("import os\nimport typing\n\ndef k():\n    return 0\n", encoding="utf-8")
+    (root / "src" / "d.py").write_text("import typing\n\ndef j():\n    return 0\n", encoding="utf-8")
+
+
+def _nodes_by_id(config: MemoryOSConfig) -> dict:
+    lines = (config.memory_dir / "nodes.jsonl").read_text(encoding="utf-8").splitlines()
+    return {json.loads(line)["id"]: json.loads(line) for line in lines if line.strip()}
+
+
+def test_reindex_with_nodes_emitted_by_several_files_is_a_noop(tmp_path, monkeypatch):
+    ingestor, config = _setup(tmp_path, monkeypatch)
+    _multi_emitter_tree(tmp_path)
+    _clock(monkeypatch, "2026-01-01T00:00:00+00:00")
+    _index(ingestor, tmp_path)
+    files = ["nodes.jsonl", "edges.jsonl", "patches.jsonl"]
+    before = {name: (config.memory_dir / name).read_bytes() for name in files}
+
+    _clock(monkeypatch, "2026-02-02T00:00:00+00:00")
+    result = _index(ingestor, tmp_path)
+
+    assert result["operations_applied"] == 0
+    assert result["storage_patches_applied"] == 0
+    assert {name: (config.memory_dir / name).read_bytes() for name in files} == before
+
+
+def test_indexed_doc_keeps_its_own_node_over_linked_mentions(tmp_path, monkeypatch):
+    ingestor, config = _setup(tmp_path, monkeypatch)
+    _multi_emitter_tree(tmp_path)
+    _clock(monkeypatch, "2026-01-01T00:00:00+00:00")
+    _index(ingestor, tmp_path)
+
+    nodes = _nodes_by_id(config)
+    catalog = next(n for nid, n in nodes.items() if nid.startswith("file:src-docs-catalog.md"))
+    assert catalog["summary"] == "Markdown doc src/docs/catalog.md"
+    assert catalog["evidence"] == ["src/docs/catalog.md"]
+    typing_node = next(n for nid, n in nodes.items() if nid.startswith("module:typing"))
+    assert typing_node["evidence"] == ["src/c.py"]
+
+
+def test_linked_mention_does_not_overwrite_doc_indexed_in_another_run(tmp_path, monkeypatch):
+    ingestor, config = _setup(tmp_path, monkeypatch)
+    _multi_emitter_tree(tmp_path)
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "todo.md").write_text("# Todo\n\nRead [plan](../src/docs/plan.md).\n", encoding="utf-8")
+    _clock(monkeypatch, "2026-01-01T00:00:00+00:00")
+    _index(ingestor, tmp_path)
+    plan_id = next(nid for nid in _nodes_by_id(config) if nid.startswith("file:src-docs-plan.md"))
+    stored = _nodes_by_id(config)[plan_id]
+
+    _clock(monkeypatch, "2026-02-02T00:00:00+00:00")
+    ingestor.ingest_project_tree(source_root=tmp_path / "notes", project_root=tmp_path)
+
+    assert _nodes_by_id(config)[plan_id] == stored

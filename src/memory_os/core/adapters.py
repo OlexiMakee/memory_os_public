@@ -604,6 +604,28 @@ def _merge_keeping_freshness(existing: dict[str, Any], incoming: dict[str, Any])
     return merged
 
 
+def _is_own_file_node(node_id: str, node: dict[str, Any]) -> bool:
+    evidence = node.get("evidence") or []
+    return len(evidence) == 1 and node_id == f"file:{node_id_slug(str(evidence[0]))}"
+
+
+def _resolve_emissions(
+    node_id: str, candidates: list[dict[str, Any]], stored: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Pick one payload per node id per run, independent of file iteration order.
+
+    A file's own node beats "Linked file" mentions from other files, also across
+    runs with different --source scopes; otherwise the lexicographically first
+    evidence wins, so shared nodes (module:typing) do not flip with emit order.
+    """
+    own = [c for c in candidates if _is_own_file_node(node_id, c)]
+    if own:
+        return own[0]
+    if stored and _is_own_file_node(node_id, stored):
+        return None
+    return min(candidates, key=lambda c: [str(e) for e in c.get("evidence") or []])
+
+
 class DomainAdapterIngestor:
     """Applies deterministic domain-adapter output through RelationPatchStore."""
 
@@ -729,6 +751,7 @@ class DomainAdapterIngestor:
             }
             baseline_nodes = {nid: dict(node) for nid, node in nodes.items()}
             baseline_edges = {key: dict(edge) for key, edge in edges.items()}
+            emissions: dict[str, list[dict[str, Any]]] = defaultdict(list)
             for patch in patches:
                 if patch.operation == "upsert_node":
                     raw = dict(patch.payload.get("node") or {})
@@ -746,7 +769,7 @@ class DomainAdapterIngestor:
                             "tags": patch.payload.get("tags", []),
                             "confidence": patch.confidence,
                         }
-                    nodes[raw["id"]] = _merge_keeping_freshness(nodes.get(raw["id"], {}), raw)
+                    emissions[raw["id"]].append(raw)
                 elif patch.operation == "upsert_edge":
                     raw = dict(patch.payload.get("edge") or {})
                     if not raw:
@@ -765,9 +788,15 @@ class DomainAdapterIngestor:
                     key = (raw["source"], raw["target"], raw["type"])
                     edges[key] = {**edges.get(key, {}), **raw}
 
-            operations_applied = operations_planned
+            for node_id, candidates in emissions.items():
+                stored = nodes.get(node_id, {})
+                winner = _resolve_emissions(node_id, candidates, stored)
+                if winner is not None:
+                    nodes[node_id] = _merge_keeping_freshness(stored, winner)
+
             # A re-index of unchanged files must be a no-op: no patch, no snapshot, no rewrite.
             if nodes != baseline_nodes or edges != baseline_edges:
+                operations_applied = operations_planned
                 store = RelationPatchStore(self.repository)
                 replacements = [
                     RelationPatch(
