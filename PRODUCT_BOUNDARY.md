@@ -49,4 +49,4 @@ The following modules are excluded from public releases to prevent scope bloat, 
 
 * Zero hardcoded local user paths (`/Users/...`, `/home/...`) in source, config, or docs.
 * Zero references to private host projects or third-party client workflows.
-* Mandatory `pyproject.toml` dependencies remain stdlib-only (`tomli` for Python < 3.11).
+* `pyproject.toml` has no mandatory dependencies (stdlib only).

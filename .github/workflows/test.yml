@@ -5,25 +5,65 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  schedule:
+    # Weekly: catches a new CPython release or an EOL floor without anyone watching.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
 
 jobs:
+  policy:
+    # Supported versions come from pyproject.toml classifiers, never from this file.
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.matrix.outputs.versions }}
+      newest: ${{ steps.matrix.outputs.newest }}
+      next: ${{ steps.matrix.outputs.next }}
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.x"
+
+    - name: Check pyproject Python policy
+      run: python .github/scripts/python_versions.py check
+
+    - name: Audit against python.org release cycle
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      run: python .github/scripts/python_versions.py audit
+
+    - id: matrix
+      run: python .github/scripts/python_versions.py matrix
+
+  lint:
+    needs: policy
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ needs.policy.outputs.newest }}
+
+    - name: Ruff pyupgrade (target derived from requires-python)
+      run: |
+        python -m pip install --upgrade pip
+        pip install "ruff>=0.16"
+        ruff check src tests .github/scripts
+
   test:
-    runs-on: ${{ matrix.os }}
+    needs: policy
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
-        os: [ubuntu-latest]
-        include:
-          # setup-python ships no 3.9 build for ubuntu-latest (26.04); 3.9 is EOL.
-          - python-version: "3.9"
-            os: ubuntu-24.04
+        python-version: ${{ fromJSON(needs.policy.outputs.versions) }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
         cache: 'pip'
@@ -34,4 +74,26 @@ jobs:
         pip install -e ".[dev]"
 
     - name: Run tests
-      run: pytest tests -q
+      run: pytest tests -q -W error::DeprecationWarning:memory_os
+
+  test-next:
+    # Next CPython prerelease: early warning, never blocks a merge.
+    needs: policy
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Python ${{ needs.policy.outputs.next }} (prerelease)
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ needs.policy.outputs.next }}
+        allow-prereleases: true
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+
+    - name: Run tests
+      run: pytest tests -q -W error::DeprecationWarning:memory_os
