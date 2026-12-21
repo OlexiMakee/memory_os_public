@@ -25,18 +25,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        # We install dev dependencies for pytest. 
-        # Optional: you could install [all] if you want to test all bridges, 
-        # but that can be very heavy and slow. For now, we test the core logic 
-        # and ensure bridges can be imported without crashing.
         pip install -e .[dev]
 
-    - name: Run Auto Tests (Core & Adapters)
-      run: |
-        export PYTHONPATH=src
-        python3 test_auto.py
-
-    - name: Run Bridges and UI Tests
-      run: |
-        export PYTHONPATH=src
-        python3 test_bridges_and_ui.py
+    - name: Run tests
+      run: python -m pytest tests -q

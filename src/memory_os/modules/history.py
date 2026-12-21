@@ -1,3 +1,4 @@
+from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from memory_os.core.config import MemoryOSConfig

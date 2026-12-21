@@ -1,3 +1,4 @@
+from __future__ import annotations
 from dataclasses import asdict
 from typing import List, Dict, Any, Optional
 from memory_os.core.interfaces import IMemoryStorage, IMemoryOSConfig
