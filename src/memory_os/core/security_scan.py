@@ -469,7 +469,7 @@ def to_sarif(scan_result: Dict[str, Any], tool_version: str = "0.2.0") -> Dict[s
                     "driver": {
                         "name": "Memory OS Security Scanner",
                         "version": tool_version,
-                        "informationUri": "https://github.com/memory-os/memory-os",
+                        "informationUri": "https://github.com/OlexiMakee/memory_os_public",
                         "rules": list(rules_by_id.values()),
                     }
                 },

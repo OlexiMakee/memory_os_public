@@ -128,6 +128,13 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         json.dumps(cfg_payload, indent=2, sort_keys=True) + "\n",
         actions,
     )
+    # doctor treats a missing DB as a critical path error, so init must leave one behind.
+    root_config = MemoryOSConfig(config_path=str(root / "memory_os.config.json"))
+    if root_config.db_path.exists():
+        actions.append(f"exists {root_config.db_path}")
+    else:
+        MemoryOS(root_config)
+        actions.append(f"created {root_config.db_path}")
     append_if_absent(
         root / ".gitignore",
         "# Memory OS runtime state",
