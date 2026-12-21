@@ -2,7 +2,6 @@
 """
 Memory OS Local Agent — interactive lightweight agent chat runner using local Ollama.
 """
-from __future__ import annotations
 
 import sys
 import os

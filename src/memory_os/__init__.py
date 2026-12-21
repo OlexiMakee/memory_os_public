@@ -2,7 +2,6 @@
 Memory OS — Portable Agent Memory Kernel
 No Flask dependency. Stdlib only (+ optional lazy LLM adapter).
 """
-from __future__ import annotations
 from memory_os.core.core import MemoryOS
 from memory_os.core.telemetry import TelemetryRecorder
 from memory_os.modules.versioner import PromptVersioner

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from memory_os.core.logger import get_logger
 logger = get_logger(__name__)
 import json
