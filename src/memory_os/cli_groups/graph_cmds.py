@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from typing import List
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.modules.search import MemorySearcher
@@ -103,8 +102,8 @@ def cmd_graph(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 1
 
 
-def _flatten_csv_args(values: List[str]) -> List[str]:
-    items: List[str] = []
+def _flatten_csv_args(values: list[str]) -> list[str]:
+    items: list[str] = []
     for raw in values or []:
         for part in str(raw).split(","):
             part = part.strip()

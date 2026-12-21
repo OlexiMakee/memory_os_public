@@ -21,7 +21,7 @@ Zero mandatory external dependencies. 100% local-first. Plain-file `JSONL` groun
 ## 60-Second Quickstart
 
 ```bash
-# 1. Install (Python 3.9+, zero mandatory dependencies; not on PyPI yet)
+# 1. Install (Python 3.11+, zero mandatory dependencies; not on PyPI yet)
 pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.3"
 
 # 2. Initialize plain-file memory & spec structure in your repo
@@ -89,6 +89,12 @@ All verification features — deterministic evidence gates, native **SARIF 2.1.0
 * **MCP & Skills:** `mcp`, `mcp-install`, `skills`, `export-skills`, `prompt`, `idea`, `route`, `budget`, `provider`, `adapters`
 
 ---
+
+## Supported Python
+
+Every CPython release that is not end-of-life (currently 3.11-3.15). `pyproject.toml` is the only place versions are declared: CI builds its test matrix from the classifiers, runs the next CPython prerelease as a non-blocking job, and a weekly job fails when the floor reaches end-of-life or a new stable release is missing.
+
+To move versions: edit `requires-python` and the `Programming Language :: Python :: 3.X` classifiers, then run `ruff check --fix src tests` (pyupgrade rules follow `requires-python`).
 
 ## License
 

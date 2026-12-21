@@ -16,7 +16,6 @@ The pre-commit gate depends on the repository role:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Tuple
 
 from memory_os.core.toml_compat import load_toml_path
 
@@ -91,7 +90,7 @@ def render_post_commit_hook(role: str) -> str:
     return _RESOLVE_CLI.format(role=role, venvs=" ".join(VENV_CANDIDATES)) + _POST_COMMIT_BODY
 
 
-def install_git_hooks(root: Path) -> Tuple[bool, List[str]]:
+def install_git_hooks(root: Path) -> tuple[bool, list[str]]:
     """Install pre-commit and post-commit Git hooks in root/.git/hooks.
 
     Returns (True, actions) if successful, or (False, actions) if root is not a git repository.
@@ -104,7 +103,7 @@ def install_git_hooks(root: Path) -> Tuple[bool, List[str]]:
     hooks_dir.mkdir(parents=True, exist_ok=True)
 
     role = detect_repo_role(root)
-    actions: List[str] = []
+    actions: list[str] = []
 
     pre_commit_path = hooks_dir / "pre-commit"
     pre_commit_path.write_text(render_pre_commit_hook(role), encoding="utf-8")

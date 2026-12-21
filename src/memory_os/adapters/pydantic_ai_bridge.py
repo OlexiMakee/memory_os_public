@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
-from typing import Any, Dict, List
+from typing import Any
 
 
 def is_available() -> bool:
@@ -11,7 +11,7 @@ def is_available() -> bool:
     return importlib.util.find_spec("pydantic_ai") is not None
 
 
-def validate_contract(contract: Dict[str, Any]) -> Dict[str, Any]:
+def validate_contract(contract: dict[str, Any]) -> dict[str, Any]:
     """Validate the plain contract-builder dictionary shape without mutating it."""
     if not is_available():
         return {"ok": False, "detail": "pydantic_ai package not installed", "errors": []}
@@ -37,12 +37,12 @@ def validate_contract(contract: Dict[str, Any]) -> Dict[str, Any]:
             title: str
             risk_class: str
             objective: str
-            non_goals: List[str]
-            inputs_and_outputs: List[str]
-            constraints: List[str]
-            acceptance_criteria: List[str]
+            non_goals: list[str]
+            inputs_and_outputs: list[str]
+            constraints: list[str]
+            acceptance_criteria: list[str]
             required_verification: str
-            required_context_sources: List[str]
+            required_context_sources: list[str]
             rollback_plan: str
 
         try:
@@ -59,6 +59,6 @@ def validate_contract(contract: Dict[str, Any]) -> Dict[str, Any]:
         return {"ok": False, "detail": f"validation bridge failed: {exc}", "errors": []}
 
 
-def audit() -> Dict[str, Any]:
+def audit() -> dict[str, Any]:
     """Report adapter availability without importing optional packages."""
     return {"available": is_available()}

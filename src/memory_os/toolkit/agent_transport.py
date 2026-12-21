@@ -9,15 +9,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Protocol
+from typing import Protocol
 
 
 @dataclass
 class TransportResult:
     ok: bool
     backend: str
-    target: Optional[str] = None
-    error: Optional[str] = None
+    target: str | None = None
+    error: str | None = None
 
 
 class AgentTransport(Protocol):
@@ -33,7 +33,7 @@ class AgentTransport(Protocol):
     ) -> TransportResult:
         ...
 
-    def capture_text(self, target: str, *, lines: int = 80, full_history: bool = False) -> Optional[str]:
+    def capture_text(self, target: str, *, lines: int = 80, full_history: bool = False) -> str | None:
         ...
 
 
@@ -56,7 +56,7 @@ class FileInboxTransport:
     ) -> TransportResult:
         return TransportResult(ok=True, backend=self.name, target=target)
 
-    def capture_text(self, target: str, *, lines: int = 80, full_history: bool = False) -> Optional[str]:
+    def capture_text(self, target: str, *, lines: int = 80, full_history: bool = False) -> str | None:
         return None
 
 
@@ -82,5 +82,5 @@ class MultiplexerAgentTransport:
     ) -> TransportResult:
         return TransportResult(ok=True, backend=self.name, target=target)
 
-    def capture_text(self, target: str, *, lines: int = 80, full_history: bool = False) -> Optional[str]:
+    def capture_text(self, target: str, *, lines: int = 80, full_history: bool = False) -> str | None:
         return None

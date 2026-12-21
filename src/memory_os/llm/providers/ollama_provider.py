@@ -1,5 +1,4 @@
 import time
-from typing import Optional
 
 from memory_os.core.safe_id import validate_outbound_base_url
 

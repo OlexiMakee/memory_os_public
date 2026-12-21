@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.evidence import EvidenceStore
@@ -30,8 +30,8 @@ def _is_runtime_artifact(path: str) -> bool:
     return path.endswith(RUNTIME_ARTIFACT_SUFFIXES)
 
 
-def small_batch_warnings(changed_files: List[str]) -> List[str]:
-    warnings: List[str] = []
+def small_batch_warnings(changed_files: list[str]) -> list[str]:
+    warnings: list[str] = []
     if len(changed_files) > MAX_FILES_WARNING:
         warnings.append(f"touches {len(changed_files)} files (> {MAX_FILES_WARNING}) — consider splitting")
 
@@ -55,7 +55,7 @@ class ReviewPackBuilder:
         self.config = config
         self.evidence = EvidenceStore(config)
 
-    def _find_contract(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def _find_contract(self, task_id: str) -> dict[str, Any] | None:
         path = self.config.root_dir / "specs" / task_id / "contract.json"
         if not path.exists():
             return None
@@ -64,7 +64,7 @@ class ReviewPackBuilder:
         except (OSError, json.JSONDecodeError):
             return None
 
-    def _find_context_pack(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def _find_context_pack(self, task_id: str) -> dict[str, Any] | None:
         path = self.config.root_dir / "agent_context" / "context_packs" / task_id / "pack.json"
         if not path.exists():
             return None
@@ -73,7 +73,7 @@ class ReviewPackBuilder:
         except (OSError, json.JSONDecodeError):
             return None
 
-    def build(self, task_id: str) -> Dict[str, Any]:
+    def build(self, task_id: str) -> dict[str, Any]:
         bundle = self.evidence.load(task_id)  # raises FileNotFoundError if missing — review needs evidence
         contract = self._find_contract(task_id)
         context_pack = self._find_context_pack(task_id)
@@ -82,7 +82,7 @@ class ReviewPackBuilder:
         risk_class = (contract or {}).get("risk_class") or bundle.get("risk_class")
         verify_result = self.evidence.verify(task_id)
 
-        not_verified: List[str] = list(bundle.get("known_gaps", []))
+        not_verified: list[str] = list(bundle.get("known_gaps", []))
         if contract is None:
             not_verified.append(f"no contract found at specs/{task_id}/contract.json")
         if context_pack is None:
@@ -120,8 +120,8 @@ class ReviewPackBuilder:
         }
 
 
-def review_pack_to_markdown(pack: Dict[str, Any]) -> str:
-    def bullets(items: List[str]) -> List[str]:
+def review_pack_to_markdown(pack: dict[str, Any]) -> str:
+    def bullets(items: list[str]) -> list[str]:
         return [f"- {item}" for item in items] if items else ["- (none)"]
 
     lines = [
@@ -162,7 +162,7 @@ def review_pack_to_markdown(pack: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def change_size_report(config: MemoryOSConfig) -> Dict[str, Any]:
+def change_size_report(config: MemoryOSConfig) -> dict[str, Any]:
     changed_files = EvidenceStore(config).changed_files()
     return {
         "file_count": len(changed_files),

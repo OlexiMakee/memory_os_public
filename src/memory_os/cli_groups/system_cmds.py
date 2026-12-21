@@ -3,14 +3,12 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import List, Optional
 
 from memory_os import MemoryOSConfig, MemoryValidator, MemoryOS
 from memory_os.toolkit.auditor import audit, to_markdown
 
-UTC = timezone.utc
 
 DEFAULT_WORKFLOWS = """# Workflows
 
@@ -93,7 +91,7 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
     root = Path(args.root).resolve()
     with_workflows = bool(getattr(args, "with_workflows", False))
-    actions: List[str] = []
+    actions: list[str] = []
     if with_workflows:
         write_if_missing(root / "agent_context" / "WORKFLOWS.md", DEFAULT_WORKFLOWS, actions)
     write_if_missing(
@@ -154,7 +152,7 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
 def cmd_integrate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     root = Path(args.root).resolve()
-    actions: List[str] = []
+    actions: list[str] = []
     append_if_absent(root / "AGENTS.md", "## Memory OS Integration", DEFAULT_AGENTS_BLOCK, actions)
     if getattr(args, "install_git_hooks", False):
         from memory_os.toolkit.git_hooks import install_git_hooks
@@ -282,7 +280,7 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         return 0
         
     elif args.daemon_action == "stop":
-        pid: Optional[int] = None
+        pid: int | None = None
         if pid_file.exists():
             try:
                 pid = int(pid_file.read_text().strip())
@@ -423,7 +421,7 @@ def cmd_monitor(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         return 1
         
     print(f"Tailing {log_file}... (Press Ctrl+C to stop)")
-    with open(log_file, "r", encoding="utf-8") as f:
+    with open(log_file, encoding="utf-8") as f:
         if not getattr(args, 'all', False):
             f.seek(0, 2)
         try:

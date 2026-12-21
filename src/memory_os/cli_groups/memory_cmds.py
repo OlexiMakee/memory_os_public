@@ -2,15 +2,13 @@ import argparse
 import json
 import os
 import sys
-from datetime import timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from memory_os import MemoryOSConfig, MemoryCompactor, LifecycleManager, MemorySearcher, MemoryOS
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.cli_groups.util_cmds import _safe_yaml_dump
 
-UTC = timezone.utc
 def cmd_snapshot(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.modules.context import ContextRegistry
     root = config.root_dir
@@ -650,7 +648,7 @@ def cmd_unlinked(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     edge_pairs = {(e["source"], e["target"]) for e in edges}
     edge_pairs |= {(e["target"], e["source"]) for e in edges}
 
-    findings: List[Dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
 
     for node in nodes:
         summary = node.get("summary", "")

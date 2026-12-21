@@ -2,7 +2,6 @@
 import sys
 import os
 from pathlib import Path
-from typing import List
 
 ROOT = Path(__file__).resolve().parents[2]
 MEMORY_DIR = ROOT / "memory"
@@ -51,7 +50,7 @@ def validate_events() -> bool:
         return False
     return True
 
-def validate_proposals_file(proposals_file: Path) -> List[str]:
+def validate_proposals_file(proposals_file: Path) -> list[str]:
     config = MemoryOSConfig()
     config.root_dir = ROOT
     validator = MemoryValidator(config)

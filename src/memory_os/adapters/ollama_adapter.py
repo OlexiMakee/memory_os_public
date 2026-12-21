@@ -1,5 +1,5 @@
 import importlib.util
-from typing import Any, Dict
+from typing import Any
 
 
 def is_available() -> bool:
@@ -16,7 +16,7 @@ class OllamaAdapter:
     def __init__(self, base_url: str = "http://localhost:11434") -> None:
         self.base_url = base_url
 
-    def generate(self, prompt: str, model: str = "llama3") -> Dict[str, Any]:
+    def generate(self, prompt: str, model: str = "llama3") -> dict[str, Any]:
         """Generate content from a local Ollama model.
 
         Ensures no exceptions escape, handling missing package or network errors cleanly.
@@ -53,7 +53,7 @@ class OllamaAdapter:
                 "detail": f"ollama call failed: {exc}",
             }
 
-    def audit(self) -> Dict[str, Any]:
+    def audit(self) -> dict[str, Any]:
         """Perform a quick, local, non-blocking check on availability and configuration."""
         return {
             "available": is_available(),

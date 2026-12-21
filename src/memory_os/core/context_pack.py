@@ -1,7 +1,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.file_policy import classify_private_path, load_export_ignore_patterns
@@ -25,11 +25,11 @@ class ContextPackBuilder:
     def build(
         self,
         task: str = "",
-        contract_path: Optional[str] = None,
-        paths: Optional[List[str]] = None,
-        max_total_tokens: Optional[int] = DEFAULT_MAX_TOTAL_TOKENS,
+        contract_path: str | None = None,
+        paths: list[str] | None = None,
+        max_total_tokens: int | None = DEFAULT_MAX_TOTAL_TOKENS,
         include_private: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Builds a context pack for the given task and configuration.
 
         `max_total_tokens` caps the combined token_estimate of relevant_files; files
@@ -245,7 +245,7 @@ class ContextPackBuilder:
         for p in paths:
             if p and p != "." and p not in candidate_files:
                 candidate_files.append(p)
-        warnings: List[Dict[str, Any]] = []
+        warnings: list[dict[str, Any]] = []
         try:
             for item in searcher.find_failed_attempts(
                 files=candidate_files,
@@ -276,7 +276,7 @@ class ContextPackBuilder:
             "verification_plan": verification_plan,
         }
 
-    def to_markdown(self, pack: Dict[str, Any]) -> str:
+    def to_markdown(self, pack: dict[str, Any]) -> str:
         """Renders clean Markdown sections with headings matching those six names."""
         lines = []
 
@@ -379,7 +379,7 @@ class ContextPackBuilder:
 
         return "\n".join(lines)
 
-    def _parse_contract(self, contract_path: Optional[str]) -> Dict[str, Any]:
+    def _parse_contract(self, contract_path: str | None) -> dict[str, Any]:
         task_summary = ""
         constraints = []
         verification_plan = []
@@ -496,7 +496,7 @@ class ContextPackBuilder:
             "verification_plan": verification_plan,
         }
 
-    def _clean_bullets(self, text: str) -> List[str]:
+    def _clean_bullets(self, text: str) -> list[str]:
         lines = []
         for line in text.split("\n"):
             line = line.strip()

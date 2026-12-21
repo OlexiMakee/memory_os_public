@@ -1,5 +1,5 @@
 import json
-from typing import Any, Optional, Type, TypeVar
+from typing import TypeVar
 
 T = TypeVar('T')
 
@@ -7,7 +7,7 @@ class LLMResponseValidator:
     """Validates and parses JSON strings from LLM responses into Pydantic models."""
 
     @staticmethod
-    def parse(raw: str, model_class: Type[T]) -> Optional[T]:
+    def parse(raw: str, model_class: type[T]) -> T | None:
         """Attempt to parse a raw JSON string into a specific Pydantic model."""
         # Sometimes LLMs wrap JSON in markdown blocks
         clean_raw = LLMResponseValidator._strip_markdown(raw)

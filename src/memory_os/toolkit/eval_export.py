@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 EVALS_DIR = Path(__file__).resolve().parent / "evals"
@@ -10,8 +10,8 @@ DEFAULT_EXPORTS_DIR = Path("agent_context") / "eval_exports"
 def export_suite(
     suite_name: str,
     target: str,
-    evals_dir: Optional[Path] = None,
-) -> Dict[str, Any]:
+    evals_dir: Path | None = None,
+) -> dict[str, Any]:
     """Export a native Memory OS eval suite to a best-effort config shape."""
     if target not in {"inspect", "promptfoo"}:
         raise ValueError(f"unsupported eval export target: {target}")
@@ -28,8 +28,8 @@ def export_suite(
 def write_export(
     suite_name: str,
     target: str,
-    out_path: Optional[str] = None,
-    evals_dir: Optional[Path] = None,
+    out_path: str | None = None,
+    evals_dir: Path | None = None,
 ) -> Path:
     """Write an exported eval config as indented JSON and return its path."""
     exported = export_suite(suite_name, target, evals_dir=evals_dir)
@@ -43,7 +43,7 @@ def write_export(
     return destination
 
 
-def _suite_dir(suite_name: str, evals_dir: Optional[Path]) -> Path:
+def _suite_dir(suite_name: str, evals_dir: Path | None) -> Path:
     base_dir = evals_dir if evals_dir is not None else EVALS_DIR
     suite_dir = base_dir / suite_name
     if not _is_under_base_dir(suite_dir, base_dir) or not suite_dir.is_dir():
@@ -59,12 +59,12 @@ def _is_under_base_dir(path: Path, base_dir: Path) -> bool:
     return True
 
 
-def _load_suite_config(suite_dir: Path) -> Dict[str, Any]:
+def _load_suite_config(suite_dir: Path) -> dict[str, Any]:
     with (suite_dir / "config.json").open("r", encoding="utf-8") as f:
         return json.load(f)
 
 
-def _load_cases(suite_dir: Path) -> List[Dict[str, Any]]:
+def _load_cases(suite_dir: Path) -> list[dict[str, Any]]:
     cases = []
     with (suite_dir / "cases.jsonl").open("r", encoding="utf-8") as f:
         for line in f:
@@ -74,7 +74,7 @@ def _load_cases(suite_dir: Path) -> List[Dict[str, Any]]:
     return cases
 
 
-def _export_inspect(suite_name: str, cases: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _export_inspect(suite_name: str, cases: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "name": suite_name,
         "dataset": [
@@ -87,7 +87,7 @@ def _export_inspect(suite_name: str, cases: List[Dict[str, Any]]) -> Dict[str, A
     }
 
 
-def _export_promptfoo(suite_config: Dict[str, Any], cases: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _export_promptfoo(suite_config: dict[str, Any], cases: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "description": suite_config.get("description", ""),
         "tests": [

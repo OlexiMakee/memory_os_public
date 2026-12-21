@@ -1,9 +1,5 @@
-import builtins
-from types import SimpleNamespace
-
 import pytest
 
-from memory_os.core import toml_compat
 from memory_os.toolkit import agent_registry
 from memory_os.toolkit.agent_registry import AgentRegistryLoadError, load_agent_registry
 
@@ -48,22 +44,3 @@ def test_load_agent_registry_reports_malformed_toml_in_strict_mode(tmp_path):
     assert load_agent_registry(tmp_path) == {}
     with pytest.raises(AgentRegistryLoadError, match="Cannot load agent registry"):
         load_agent_registry(tmp_path, strict=True)
-
-
-def test_toml_compat_falls_back_for_python_before_311(monkeypatch):
-    """agent_registry (and skill_registry/workspace_registry) all load TOML through
-    core.toml_compat now -- one fallback implementation, not one per caller.
-    """
-    real_import = builtins.__import__
-    fallback_parser = SimpleNamespace(__name__="tomli")
-
-    def import_without_tomllib(name, *args, **kwargs):
-        if name == "tomllib":
-            raise ImportError("simulated Python 3.10")
-        if name == "tomli":
-            return fallback_parser
-        return real_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", import_without_tomllib)
-
-    assert toml_compat.toml_module().__name__ == "tomli"

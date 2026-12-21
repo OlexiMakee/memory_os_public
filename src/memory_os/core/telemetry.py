@@ -1,4 +1,3 @@
-from typing import Optional
 
 from memory_os.core.logger import get_logger
 logger = get_logger(__name__)
@@ -9,7 +8,7 @@ from memory_os.core.telemetry_policy import TelemetryPolicy
 class TelemetryRecorder:
     """Logs LLM execution metrics (tokens, latency, cost, and statuses)."""
 
-    def __init__(self, memory_os: MemoryOS, config: Optional[MemoryOSConfig] = None):
+    def __init__(self, memory_os: MemoryOS, config: MemoryOSConfig | None = None):
         self.memory_os = memory_os
         self.policy = TelemetryPolicy(config or MemoryOSConfig(), db_path=memory_os.db_path)
 

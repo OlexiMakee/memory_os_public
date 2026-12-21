@@ -4,7 +4,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set
+from typing import Any
+from collections.abc import Iterable
 
 from memory_os.core.patch import RelationPatch
 from memory_os.core.polyglot_adapters import (
@@ -20,12 +21,12 @@ from memory_os.core.safe_id import node_id_slug
 class DomainIngestResult:
     resource_uri: str
     domain: str
-    patch_ids: List[str]
+    patch_ids: list[str]
     patch_count: int
     applied: bool
     dry_run: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "resource_uri": self.resource_uri,
             "domain": self.domain,
@@ -47,12 +48,12 @@ class IDomainAdapter(ABC):
         return False
 
     @abstractmethod
-    def extract_metadata(self, resource_uri: str, content: Any) -> Dict[str, Any]:
+    def extract_metadata(self, resource_uri: str, content: Any) -> dict[str, Any]:
         """Extract domain-specific metadata (e.g. symbols, headers) for snapshot indexing."""
         pass
 
     @abstractmethod
-    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> List[RelationPatch]:
+    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> list[RelationPatch]:
         """Convert a domain resource into a series of RelationPatches."""
         pass
 
@@ -69,11 +70,11 @@ class AstDomainAdapter(IDomainAdapter):
     def supports(self, resource_uri: str, content: Any = None) -> bool:
         return Path(resource_uri).suffix.lower() in {".py", ".js"}
 
-    def extract_metadata(self, resource_uri: str, content: Any) -> Dict[str, Any]:
+    def extract_metadata(self, resource_uri: str, content: Any) -> dict[str, Any]:
         if not isinstance(content, str):
             return {}
 
-        meta: Dict[str, Any] = {}
+        meta: dict[str, Any] = {}
         if resource_uri.endswith(".py"):
             try:
                 tree = ast.parse(content)
@@ -121,10 +122,10 @@ class AstDomainAdapter(IDomainAdapter):
 
     def build_reverse_dependency_map(
         self,
-        items_by_file: Dict[str, Dict[str, Any]],
-    ) -> Dict[str, Set[str]]:
+        items_by_file: dict[str, dict[str, Any]],
+    ) -> dict[str, set[str]]:
         all_files = list(items_by_file.keys())
-        reverse: Dict[str, Set[str]] = {file: set() for file in all_files}
+        reverse: dict[str, set[str]] = {file: set() for file in all_files}
         for src_file, item in items_by_file.items():
             for dependency in item.get("meta", {}).get("dependencies", []):
                 for other_file in all_files:
@@ -137,15 +138,15 @@ class AstDomainAdapter(IDomainAdapter):
 
     def traverse_dependencies(
         self,
-        start_files: Set[str],
+        start_files: set[str],
         depth: int,
-        items_by_file: Dict[str, Dict[str, Any]],
-    ) -> Set[str]:
+        items_by_file: dict[str, dict[str, Any]],
+    ) -> set[str]:
         visited = set(start_files)
         current_level = set(start_files)
 
         for _ in range(depth):
-            next_level: Set[str] = set()
+            next_level: set[str] = set()
             for filepath in current_level:
                 item = items_by_file.get(filepath)
                 if not item:
@@ -163,14 +164,14 @@ class AstDomainAdapter(IDomainAdapter):
 
     def traverse_dependents(
         self,
-        start_files: Set[str],
+        start_files: set[str],
         depth: int,
-        reverse_map: Dict[str, Set[str]],
-    ) -> Set[str]:
+        reverse_map: dict[str, set[str]],
+    ) -> set[str]:
         visited = set(start_files)
         current_level = set(start_files)
         for _ in range(depth):
-            next_level: Set[str] = set()
+            next_level: set[str] = set()
             for filepath in current_level:
                 for dependent in reverse_map.get(filepath, set()):
                     if dependent not in visited:
@@ -190,7 +191,7 @@ class AstDomainAdapter(IDomainAdapter):
             return True
         return include_path_parts and dependency_lower in other_path.as_posix().lower().split("/")
 
-    def resolve_dependency_to_file(self, dependency: str, all_files: List[str]) -> Optional[str]:
+    def resolve_dependency_to_file(self, dependency: str, all_files: list[str]) -> str | None:
         for filepath in all_files:
             if self.dependency_matches_file(dependency, filepath, include_path_parts=False):
                 return filepath
@@ -198,11 +199,11 @@ class AstDomainAdapter(IDomainAdapter):
 
     def build_dependency_graph(
         self,
-        items: List[Dict[str, Any]],
-    ) -> tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
+        items: list[dict[str, Any]],
+    ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         all_files = [item["meta"]["file"] for item in items]
-        forward: Dict[str, Set[str]] = defaultdict(set)
-        reverse: Dict[str, Set[str]] = defaultdict(set)
+        forward: dict[str, set[str]] = defaultdict(set)
+        reverse: dict[str, set[str]] = defaultdict(set)
 
         for item in items:
             src = item["meta"]["file"]
@@ -216,10 +217,10 @@ class AstDomainAdapter(IDomainAdapter):
 
     def compute_god_nodes(
         self,
-        reverse: Dict[str, Set[str]],
-        items: List[Dict[str, Any]],
+        reverse: dict[str, set[str]],
+        items: list[dict[str, Any]],
         top_n: int = GOD_NODE_TOP_N,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         in_degree = {
             item["meta"]["file"]: len(reverse.get(item["meta"]["file"], set()))
             for item in items
@@ -247,11 +248,11 @@ class AstDomainAdapter(IDomainAdapter):
 
     def compute_clusters(
         self,
-        items: List[Dict[str, Any]],
-        forward: Dict[str, Set[str]],
+        items: list[dict[str, Any]],
+        forward: dict[str, set[str]],
         top_n: int = CLUSTER_TOP_N,
-    ) -> List[Dict[str, Any]]:
-        dir_files: Dict[str, List[str]] = defaultdict(list)
+    ) -> list[dict[str, Any]]:
+        dir_files: dict[str, list[str]] = defaultdict(list)
         for item in items:
             filepath = item["meta"]["file"]
             top_dir = Path(filepath).parts[0] if len(Path(filepath).parts) > 1 else "root"
@@ -277,7 +278,7 @@ class AstDomainAdapter(IDomainAdapter):
     def cluster_node_id(self, cluster_name: str) -> str:
         return f"structure.cluster.{node_id_slug(cluster_name)}"
 
-    def cluster_to_node(self, cluster: Dict[str, Any], generated_at: str) -> Dict[str, Any]:
+    def cluster_to_node(self, cluster: dict[str, Any], generated_at: str) -> dict[str, Any]:
         return {
             "id": self.cluster_node_id(str(cluster["name"])),
             "type": "module_cluster",
@@ -299,22 +300,22 @@ class AstDomainAdapter(IDomainAdapter):
 
     def cluster_contains_edges(
         self,
-        clusters: List[Dict[str, Any]],
-        nodes: List[Dict[str, Any]],
-        emitted_cluster_ids: Set[str],
-        existing_edge_pairs: Set[tuple[str, str]],
-    ) -> List[Dict[str, Any]]:
+        clusters: list[dict[str, Any]],
+        nodes: list[dict[str, Any]],
+        emitted_cluster_ids: set[str],
+        existing_edge_pairs: set[tuple[str, str]],
+    ) -> list[dict[str, Any]]:
         new_edges = []
         for cluster in clusters:
             cluster_id = self.cluster_node_id(str(cluster["name"]))
             if cluster_id not in emitted_cluster_ids:
                 continue
-            cluster_files: Set[str] = set(cluster["files"])
+            cluster_files: set[str] = set(cluster["files"])
             for node in nodes:
                 nid = node.get("id", "")
                 if nid == cluster_id:
                     continue
-                node_evidence: Set[str] = set(node.get("evidence", []))
+                node_evidence: set[str] = set(node.get("evidence", []))
                 if node_evidence & cluster_files:
                     key = (cluster_id, nid)
                     if key not in existing_edge_pairs:
@@ -332,7 +333,7 @@ class AstDomainAdapter(IDomainAdapter):
                         existing_edge_pairs.add(key)
         return new_edges
 
-    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> List[RelationPatch]:
+    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> list[RelationPatch]:
         if not isinstance(content, str):
             return []
 
@@ -434,7 +435,7 @@ class GrepDomainAdapter(IDomainAdapter):
         suffix = Path(resource_uri).suffix.lower()
         return suffix in self.TEXT_SUFFIXES or (suffix == "" and isinstance(content, str))
 
-    def extract_metadata(self, resource_uri: str, content: Any) -> Dict[str, Any]:
+    def extract_metadata(self, resource_uri: str, content: Any) -> dict[str, Any]:
         if not isinstance(content, str):
             return {}
         lines = content.splitlines()
@@ -444,14 +445,14 @@ class GrepDomainAdapter(IDomainAdapter):
             "domain": self.get_domain_name(),
         }
 
-    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> List[RelationPatch]:
+    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> list[RelationPatch]:
         return []
 
 
 class CodebaseDomainAdapter(IDomainAdapter):
     """Adapter that routes codebase resources through deterministic subadapters."""
 
-    def __init__(self, ast_adapter: Optional[IDomainAdapter] = None, grep_adapter: Optional[IDomainAdapter] = None):
+    def __init__(self, ast_adapter: IDomainAdapter | None = None, grep_adapter: IDomainAdapter | None = None):
         self.ast_adapter = ast_adapter or AstDomainAdapter()
         self.grep_adapter = grep_adapter or GrepDomainAdapter()
 
@@ -463,7 +464,7 @@ class CodebaseDomainAdapter(IDomainAdapter):
             return True
         return self.ast_adapter.supports(resource_uri, content) or self.grep_adapter.supports(resource_uri, content)
 
-    def extract_metadata(self, resource_uri: str, content: Any) -> Dict[str, Any]:
+    def extract_metadata(self, resource_uri: str, content: Any) -> dict[str, Any]:
         adapter = self.ast_adapter if self.ast_adapter.supports(resource_uri, content) else self.grep_adapter
         meta = adapter.extract_metadata(resource_uri, content)
         if meta:
@@ -472,70 +473,70 @@ class CodebaseDomainAdapter(IDomainAdapter):
 
     def build_reverse_dependency_map(
         self,
-        items_by_file: Dict[str, Dict[str, Any]],
-    ) -> Dict[str, Set[str]]:
+        items_by_file: dict[str, dict[str, Any]],
+    ) -> dict[str, set[str]]:
         return self.ast_adapter.build_reverse_dependency_map(items_by_file)
 
     def traverse_dependencies(
         self,
-        start_files: Set[str],
+        start_files: set[str],
         depth: int,
-        items_by_file: Dict[str, Dict[str, Any]],
-    ) -> Set[str]:
+        items_by_file: dict[str, dict[str, Any]],
+    ) -> set[str]:
         return self.ast_adapter.traverse_dependencies(start_files, depth, items_by_file)
 
     def traverse_dependents(
         self,
-        start_files: Set[str],
+        start_files: set[str],
         depth: int,
-        reverse_map: Dict[str, Set[str]],
-    ) -> Set[str]:
+        reverse_map: dict[str, set[str]],
+    ) -> set[str]:
         return self.ast_adapter.traverse_dependents(start_files, depth, reverse_map)
 
     def dependency_matches_file(self, dependency: str, filepath: str, include_path_parts: bool) -> bool:
         return self.ast_adapter.dependency_matches_file(dependency, filepath, include_path_parts)
 
-    def resolve_dependency_to_file(self, dependency: str, all_files: List[str]) -> Optional[str]:
+    def resolve_dependency_to_file(self, dependency: str, all_files: list[str]) -> str | None:
         return self.ast_adapter.resolve_dependency_to_file(dependency, all_files)
 
     def build_dependency_graph(
         self,
-        items: List[Dict[str, Any]],
-    ) -> tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
+        items: list[dict[str, Any]],
+    ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         return self.ast_adapter.build_dependency_graph(items)
 
     def compute_god_nodes(
         self,
-        reverse: Dict[str, Set[str]],
-        items: List[Dict[str, Any]],
+        reverse: dict[str, set[str]],
+        items: list[dict[str, Any]],
         top_n: int = AstDomainAdapter.GOD_NODE_TOP_N,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         return self.ast_adapter.compute_god_nodes(reverse, items, top_n=top_n)
 
     def compute_clusters(
         self,
-        items: List[Dict[str, Any]],
-        forward: Dict[str, Set[str]],
+        items: list[dict[str, Any]],
+        forward: dict[str, set[str]],
         top_n: int = AstDomainAdapter.CLUSTER_TOP_N,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         return self.ast_adapter.compute_clusters(items, forward, top_n=top_n)
 
     def cluster_node_id(self, cluster_name: str) -> str:
         return self.ast_adapter.cluster_node_id(cluster_name)
 
-    def cluster_to_node(self, cluster: Dict[str, Any], generated_at: str) -> Dict[str, Any]:
+    def cluster_to_node(self, cluster: dict[str, Any], generated_at: str) -> dict[str, Any]:
         return self.ast_adapter.cluster_to_node(cluster, generated_at)
 
     def cluster_contains_edges(
         self,
-        clusters: List[Dict[str, Any]],
-        nodes: List[Dict[str, Any]],
-        emitted_cluster_ids: Set[str],
-        existing_edge_pairs: Set[tuple[str, str]],
-    ) -> List[Dict[str, Any]]:
+        clusters: list[dict[str, Any]],
+        nodes: list[dict[str, Any]],
+        emitted_cluster_ids: set[str],
+        existing_edge_pairs: set[tuple[str, str]],
+    ) -> list[dict[str, Any]]:
         return self.ast_adapter.cluster_contains_edges(clusters, nodes, emitted_cluster_ids, existing_edge_pairs)
 
-    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> List[RelationPatch]:
+    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> list[RelationPatch]:
         suffix = Path(resource_uri).suffix.lower()
         if suffix == ".py":
             return self.ast_adapter.parse_to_patches(resource_uri, content, protocol_level=protocol_level)
@@ -549,15 +550,15 @@ class CodebaseDomainAdapter(IDomainAdapter):
 class DomainAdapterRegistry:
     """Small registry for deterministic domain adapters."""
 
-    def __init__(self, adapters: Optional[Iterable[IDomainAdapter]] = None):
-        self._adapters: Dict[str, IDomainAdapter] = {}
+    def __init__(self, adapters: Iterable[IDomainAdapter] | None = None):
+        self._adapters: dict[str, IDomainAdapter] = {}
         for adapter in adapters or [CodebaseDomainAdapter()]:
             self.register(adapter)
 
     def register(self, adapter: IDomainAdapter) -> None:
         self._adapters[adapter.get_domain_name()] = adapter
 
-    def get(self, domain_name: str) -> Optional[IDomainAdapter]:
+    def get(self, domain_name: str) -> IDomainAdapter | None:
         return self._adapters.get(domain_name)
 
     def require(self, domain_name: str) -> IDomainAdapter:
@@ -566,13 +567,13 @@ class DomainAdapterRegistry:
             raise KeyError(f"domain adapter not registered: {domain_name}")
         return adapter
 
-    def select(self, resource_uri: str, content: Any = None) -> Optional[IDomainAdapter]:
+    def select(self, resource_uri: str, content: Any = None) -> IDomainAdapter | None:
         for adapter in self._adapters.values():
             if adapter.supports(resource_uri, content):
                 return adapter
         return None
 
-    def extract_metadata(self, resource_uri: str, content: Any) -> Dict[str, Any]:
+    def extract_metadata(self, resource_uri: str, content: Any) -> dict[str, Any]:
         adapter = self.select(resource_uri, content)
         if adapter is None:
             return {}
@@ -581,20 +582,20 @@ class DomainAdapterRegistry:
             metadata.setdefault("domain", adapter.get_domain_name())
         return metadata
 
-    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> List[RelationPatch]:
+    def parse_to_patches(self, resource_uri: str, content: Any, protocol_level: int = 4) -> list[RelationPatch]:
         adapter = self.select(resource_uri, content)
         if adapter is None:
             return []
         return adapter.parse_to_patches(resource_uri, content, protocol_level=protocol_level)
 
-    def all(self) -> List[IDomainAdapter]:
+    def all(self) -> list[IDomainAdapter]:
         return list(self._adapters.values())
 
 
 class DomainAdapterIngestor:
     """Applies deterministic domain-adapter output through RelationPatchStore."""
 
-    def __init__(self, repository: Any, registry: Optional[DomainAdapterRegistry] = None):
+    def __init__(self, repository: Any, registry: DomainAdapterRegistry | None = None):
         self.repository = repository
         self.registry = registry or DomainAdapterRegistry()
 
@@ -645,7 +646,7 @@ class DomainAdapterIngestor:
         project_root: Path,
         protocol_level: int = 4,
         dry_run: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return self.ingest_project_tree(
             source_root=source_root,
             project_root=project_root,
@@ -660,8 +661,8 @@ class DomainAdapterIngestor:
         project_root: Path,
         protocol_level: int = 4,
         dry_run: bool = False,
-        suffixes: Optional[Iterable[str]] = None,
-    ) -> Dict[str, Any]:
+        suffixes: Iterable[str] | None = None,
+    ) -> dict[str, Any]:
         project_root = project_root.resolve()
         source_root = source_root.resolve()
         try:
@@ -675,7 +676,7 @@ class DomainAdapterIngestor:
         from memory_os.core.config import now_local_iso
 
         files = collect_project_files(source_root, project_root, suffixes=suffixes)
-        patches: List[RelationPatch] = []
+        patches: list[RelationPatch] = []
         operations_planned = 0
         indexed_count = 0
         for path in files:

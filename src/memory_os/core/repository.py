@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import List, Dict, Any, Optional
+from typing import Any
 from memory_os.core.interfaces import IMemoryStorage, IMemoryOSConfig
 from memory_os.core.models import MemoryNode, MemoryEdge, TaskCapsule
 from memory_os.core.registry import RelationContractRegistry
 from memory_os.core.config import now_local_iso
 
-def _reinsert_rows(rows: List[Dict[str, Any]], saved: List[Dict[str, Any]]) -> None:
+def _reinsert_rows(rows: list[dict[str, Any]], saved: list[dict[str, Any]]) -> None:
     # Ascending-index insertion reconstructs the original order because every
     # row sharing the key was removed first.
     for item in sorted(saved, key=lambda r: int(r.get("index", 0))):
@@ -17,7 +17,7 @@ def _reinsert_rows(rows: List[Dict[str, Any]], saved: List[Dict[str, Any]]) -> N
 class MemoryRepository:
     """Repository pattern abstracting direct file/database operations for Memory OS."""
 
-    def __init__(self, storage: IMemoryStorage, config: IMemoryOSConfig, indexer: Optional[Any] = None):
+    def __init__(self, storage: IMemoryStorage, config: IMemoryOSConfig, indexer: Any | None = None):
         self.storage = storage
         self.config = config
         self.indexer = indexer
@@ -44,19 +44,19 @@ class MemoryRepository:
     def _get_patches_path(self):
         return self.config.memory_dir / "patches.jsonl"
 
-    def get_nodes(self) -> List[MemoryNode]:
+    def get_nodes(self) -> list[MemoryNode]:
         local_nodes = self.get_local_nodes()
         internal_raw = self.storage.load_jsonl(self.config.internal_memory_dir / "nodes.jsonl")
         return local_nodes + [MemoryNode.from_dict(d) for d in internal_raw]
 
-    def get_local_nodes(self) -> List[MemoryNode]:
+    def get_local_nodes(self) -> list[MemoryNode]:
         raw = self.storage.load_jsonl(self._get_nodes_path())
         return [MemoryNode.from_dict(d) for d in raw]
 
-    def _append_event(self, event: Dict[str, Any]) -> None:
+    def _append_event(self, event: dict[str, Any]) -> None:
         self.storage.append_jsonl(self._get_events_path(), event)
 
-    def _save_events(self, events: List[Dict[str, Any]]) -> None:
+    def _save_events(self, events: list[dict[str, Any]]) -> None:
         self.storage.save_jsonl(self._get_events_path(), events)
 
     def _indexer(self) -> Any:
@@ -105,25 +105,25 @@ class MemoryRepository:
         self.sync_graph_nodes()
         self.sync_graph_edges()
 
-    def get_edges(self) -> List[MemoryEdge]:
+    def get_edges(self) -> list[MemoryEdge]:
         raw = self.storage.load_jsonl(self._get_edges_path())
         return [MemoryEdge.from_dict(d) for d in raw]
 
-    def get_events(self) -> List[Dict[str, Any]]:
+    def get_events(self) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(self._get_events_path())
 
-    def emit_event(self, event: Dict[str, Any], sync: bool = False) -> None:
+    def emit_event(self, event: dict[str, Any], sync: bool = False) -> None:
         """Append a graph lifecycle event through the central mutation API."""
         self._append_event(event)
         if sync:
             self.sync_sqlite()
 
-    def replace_events(self, events: List[Dict[str, Any]], sync: bool = False) -> None:
+    def replace_events(self, events: list[dict[str, Any]], sync: bool = False) -> None:
         self._save_events(events)
         if sync:
             self.sync_sqlite()
 
-    def replace_nodes(self, nodes: List[Dict[str, Any] | MemoryNode], events: Optional[List[Dict[str, Any]]] = None) -> None:
+    def replace_nodes(self, nodes: list[dict[str, Any] | MemoryNode], events: list[dict[str, Any]] | None = None) -> None:
         from memory_os.core.patch import RelationPatchStore
         patch = self._make_patch(
             operation="replace_nodes",
@@ -135,7 +135,7 @@ class MemoryRepository:
         patch_id = store.propose(patch)
         store.apply(patch_id, events=events)
 
-    def replace_edges(self, edges: List[Dict[str, Any] | MemoryEdge], events: Optional[List[Dict[str, Any]]] = None) -> None:
+    def replace_edges(self, edges: list[dict[str, Any] | MemoryEdge], events: list[dict[str, Any]] | None = None) -> None:
         from memory_os.core.patch import RelationPatchStore
         patch = self._make_patch(
             operation="replace_edges",
@@ -147,7 +147,7 @@ class MemoryRepository:
         patch_id = store.propose(patch)
         store.apply(patch_id, events=events)
 
-    def upsert_node(self, node: Dict[str, Any] | MemoryNode, events: Optional[List[Dict[str, Any]]] = None) -> None:
+    def upsert_node(self, node: dict[str, Any] | MemoryNode, events: list[dict[str, Any]] | None = None) -> None:
         from memory_os.core.patch import RelationPatchStore
         raw = node.to_dict() if isinstance(node, MemoryNode) else dict(node)
         patch = self._make_patch(
@@ -163,14 +163,14 @@ class MemoryRepository:
         patch_id = store.propose(patch)
         store.apply(patch_id, events=events)
 
-    def upsert_edge(self, edge: Dict[str, Any] | MemoryEdge, events: Optional[List[Dict[str, Any]]] = None) -> None:
+    def upsert_edge(self, edge: dict[str, Any] | MemoryEdge, events: list[dict[str, Any]] | None = None) -> None:
         self.upsert_edge_with_protocol(edge, events=events)
 
     def upsert_edge_with_protocol(
         self,
-        edge: Dict[str, Any] | MemoryEdge,
-        protocol_level: Optional[int] = None,
-        events: Optional[List[Dict[str, Any]]] = None,
+        edge: dict[str, Any] | MemoryEdge,
+        protocol_level: int | None = None,
+        events: list[dict[str, Any]] | None = None,
     ) -> None:
         from memory_os.core.patch import RelationPatchStore
         raw = edge.to_dict() if isinstance(edge, MemoryEdge) else dict(edge)
@@ -197,12 +197,12 @@ class MemoryRepository:
 
     def upsert_edges_batch(
         self,
-        edges: List[Dict[str, Any] | MemoryEdge],
+        edges: list[dict[str, Any] | MemoryEdge],
         run_id: str,
         protocol_level: int,
         reason: str = "",
-        events: Optional[List[Dict[str, Any]]] = None,
-    ) -> Optional[str]:
+        events: list[dict[str, Any]] | None = None,
+    ) -> str | None:
         """Write many edges as one patch and one atomic edges.jsonl rewrite."""
         from memory_os.core.patch import RelationPatchStore
         raws = [e.to_dict() if isinstance(e, MemoryEdge) else dict(e) for e in edges]
@@ -221,7 +221,7 @@ class MemoryRepository:
         patch_id = store.propose(patch)
         return patch_id if store.apply(patch_id, events=events) else None
 
-    def _edge_protocols(self, edge_type: str, protocol_level: Optional[int]) -> tuple[int, int]:
+    def _edge_protocols(self, edge_type: str, protocol_level: int | None) -> tuple[int, int]:
         if protocol_level is not None:
             return protocol_level, protocol_level
 
@@ -235,7 +235,7 @@ class MemoryRepository:
             return level, level
         return 0, 0
 
-    def update_node(self, node_id: str, updates: Dict[str, Any], events: Optional[List[Dict[str, Any]]] = None) -> bool:
+    def update_node(self, node_id: str, updates: dict[str, Any], events: list[dict[str, Any]] | None = None) -> bool:
         from memory_os.core.patch import RelationPatchStore
         patch = self._make_patch(
             operation="update_node",
@@ -247,13 +247,13 @@ class MemoryRepository:
         patch_id = store.propose(patch)
         return store.apply(patch_id, events=events)
 
-    def archive_nodes(self, nodes: List[Dict[str, Any] | MemoryNode]) -> None:
+    def archive_nodes(self, nodes: list[dict[str, Any] | MemoryNode]) -> None:
         archive_path = self.config.memory_dir / "archived_nodes.jsonl"
         for node in nodes:
             raw = node.to_dict() if isinstance(node, MemoryNode) else dict(node)
             self.storage.append_jsonl(archive_path, raw)
 
-    def archive_edges(self, edges: List[Dict[str, Any] | MemoryEdge]) -> None:
+    def archive_edges(self, edges: list[dict[str, Any] | MemoryEdge]) -> None:
         archive_path = self.config.memory_dir / "archived_edges.jsonl"
         for edge in edges:
             raw = edge.to_dict() if isinstance(edge, MemoryEdge) else dict(edge)
@@ -267,8 +267,8 @@ class MemoryRepository:
         source: str = "",
         domain: str = "",
         confidence: float = 1.0,
-        evidence: Optional[List[str]] = None,
-        payload: Optional[Dict[str, Any]] = None,
+        evidence: list[str] | None = None,
+        payload: dict[str, Any] | None = None,
         reason: str = "",
         created_by_protocol: int = 0,
         required_verification_protocol: int = 0,
@@ -288,7 +288,7 @@ class MemoryRepository:
             payload=payload or {},
         )
 
-    def apply_patch(self, patch: Any, events: Optional[List[Dict[str, Any]]] = None, sync: bool = True) -> bool:
+    def apply_patch(self, patch: Any, events: list[dict[str, Any]] | None = None, sync: bool = True) -> bool:
         """Apply a validated graph patch.
 
         This is the only public API that mutates the canonical memory graph
@@ -469,14 +469,14 @@ class MemoryRepository:
             searcher.incremental_sync(patch)
         return True
 
-    def get_task_capsules(self) -> List[TaskCapsule]:
+    def get_task_capsules(self) -> list[TaskCapsule]:
         raw = self.storage.load_jsonl(self._get_capsules_path())
         return [TaskCapsule.from_dict(d) for d in raw]
 
     def add_task_capsule(self, capsule: TaskCapsule) -> None:
         self.storage.append_jsonl(self._get_capsules_path(), capsule.to_dict())
 
-    def get_patches(self) -> List[Any]:
+    def get_patches(self) -> list[Any]:
         from memory_os.core.patch import RelationPatch
         raw = self.storage.load_jsonl(self._get_patches_path())
         deduped = {}
@@ -485,7 +485,7 @@ class MemoryRepository:
             deduped[patch.id] = patch
         return list(deduped.values())
 
-    def find_patch(self, patch_id: str) -> Optional[Any]:
+    def find_patch(self, patch_id: str) -> Any | None:
         """Latest persisted state of one patch, streamed so cost does not scale with parsed history."""
         from memory_os.core.patch import RelationPatch
         found = None

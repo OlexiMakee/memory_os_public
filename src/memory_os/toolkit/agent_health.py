@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from memory_os.toolkit.agent_registry import load_agent_registry
 
@@ -31,7 +31,7 @@ class AgentHealthProbe:
         self.root = root
         self.cache_path = self.root / _HEALTH_CACHE_FILE
 
-    def _load_cache(self) -> Dict[str, Any]:
+    def _load_cache(self) -> dict[str, Any]:
         if not self.cache_path.exists():
             return {}
         try:
@@ -39,7 +39,7 @@ class AgentHealthProbe:
         except Exception:
             return {}
 
-    def _save_cache(self, cache: Dict[str, Any]) -> None:
+    def _save_cache(self, cache: dict[str, Any]) -> None:
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             self.cache_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -47,7 +47,7 @@ class AgentHealthProbe:
             import sys as _sys
             print(f'Ignored exception: {_e}', file=_sys.stderr)
 
-    def verify_system_prompt(self, agent_id: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
+    def verify_system_prompt(self, agent_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
         kind = cfg.get("kind", "")
         if kind in ("script", "shell"):
             return {"ok": True, "detail": "deterministic tool (no system prompt needed)"}
@@ -87,7 +87,7 @@ class AgentHealthProbe:
             return {"ok": False, "detail": "system prompt missing memory_os tool prioritization"}
 
 
-    def check(self, agent_id: str, cfg: Optional[Dict[str, Any]] = None, ttl: int = 60, force: bool = False) -> Dict[str, Any]:
+    def check(self, agent_id: str, cfg: dict[str, Any] | None = None, ttl: int = 60, force: bool = False) -> dict[str, Any]:
         now = time.time()
         cache = self._load_cache()
 
@@ -135,7 +135,7 @@ class AgentHealthProbe:
             else:
                 probe_cmd = [binary, "--version"]
                 try:
-                    proc = subprocess.run(probe_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2.5)
+                    proc = subprocess.run(probe_cmd, capture_output=True, text=True, timeout=2.5)
                     output = (proc.stdout + "\n" + proc.stderr).lower()
                     if any(kw in output for kw in _RATE_LIMIT_KEYWORDS):
                         result = {"status": "rate_limited", "detail": "Rate limit / quota error detected in probe output", "ts": now}
@@ -158,10 +158,10 @@ class AgentHealthProbe:
 
 
 
-    def check_all(self, ttl: int = 60, force: bool = False) -> Dict[str, Dict[str, Any]]:
+    def check_all(self, ttl: int = 60, force: bool = False) -> dict[str, dict[str, Any]]:
         registry = load_agent_registry(self.root)
         agents = registry.get("agent", {})
-        results: Dict[str, Dict[str, Any]] = {}
+        results: dict[str, dict[str, Any]] = {}
         for agent_id, cfg in agents.items():
             results[agent_id] = self.check(agent_id, cfg, ttl=ttl, force=force)
         return results

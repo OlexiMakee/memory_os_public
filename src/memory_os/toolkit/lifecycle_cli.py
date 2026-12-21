@@ -3,7 +3,6 @@ import sys
 import os
 import argparse
 from pathlib import Path
-from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[2]
 MEMORY_DIR = ROOT / "memory"
@@ -34,14 +33,14 @@ def cmd_transition(args: argparse.Namespace) -> int:
     lm = LifecycleManager(config)
     return lm.transition(validator=args.validator)
 
-def cmd_manifest(args: Optional[argparse.Namespace]) -> int:
+def cmd_manifest(args: argparse.Namespace | None) -> int:
     config = MemoryOSConfig()
     config.root_dir = ROOT
     config.data["memory_dir"] = str(MEMORY_DIR)
     lm = LifecycleManager(config)
     return lm.manifest()
 
-def cmd_prune(args: Optional[argparse.Namespace]) -> int:
+def cmd_prune(args: argparse.Namespace | None) -> int:
     config = MemoryOSConfig()
     config.root_dir = ROOT
     config.data["memory_dir"] = str(MEMORY_DIR)

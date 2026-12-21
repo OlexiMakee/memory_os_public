@@ -2,7 +2,7 @@
 
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.interfaces import IMemoryOSConfig
@@ -17,8 +17,8 @@ class UndoService:
 
     def __init__(
         self,
-        config: Optional[IMemoryOSConfig] = None,
-        repository: Optional[MemoryRepository] = None,
+        config: IMemoryOSConfig | None = None,
+        repository: MemoryRepository | None = None,
     ):
         self.config = config or MemoryOSConfig()
         self.storage = FileSystemMemoryStorage()
@@ -27,9 +27,9 @@ class UndoService:
 
     def undo(
         self,
-        task_id: Optional[str] = None,
+        task_id: str | None = None,
         dry_run: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         target_task_id = task_id or self._resolve_target_task_id()
         patches_to_rollback = self._resolve_patches_for_task(target_task_id)
         modified_files = self._resolve_modified_files_for_task(target_task_id)
@@ -48,7 +48,7 @@ class UndoService:
 
         git_clean = self._is_git_workspace_clean()
         git_reverted = False
-        reverted_files: List[str] = []
+        reverted_files: list[str] = []
 
         if dry_run:
             rolled_back_ids = [p.id for p in patches_to_rollback]
@@ -86,7 +86,7 @@ class UndoService:
             "details": f"Successfully undid task '{target_task_id or 'latest'}'",
         }
 
-    def _resolve_target_task_id(self) -> Optional[str]:
+    def _resolve_target_task_id(self) -> str | None:
         events = self.repository.get_events()
         for event in reversed(events):
             t_id = event.get("task_id")
@@ -108,7 +108,7 @@ class UndoService:
 
         return None
 
-    def _resolve_patches_for_task(self, task_id: Optional[str]) -> List[RelationPatch]:
+    def _resolve_patches_for_task(self, task_id: str | None) -> list[RelationPatch]:
         patches = [p for p in self.repository.get_patches() if p.status == "applied"]
         if not patches:
             return []
@@ -128,7 +128,7 @@ class UndoService:
 
         return [patches[-1]]
 
-    def _resolve_modified_files_for_task(self, task_id: Optional[str]) -> List[str]:
+    def _resolve_modified_files_for_task(self, task_id: str | None) -> list[str]:
         if task_id:
             capsules = self.repository.get_task_capsules()
             for capsule in reversed(capsules):
@@ -158,9 +158,9 @@ class UndoService:
 
     def _revert_git_changes(
         self,
-        task_id: Optional[str],
-        modified_files: List[str],
-    ) -> tuple[bool, List[str]]:
+        task_id: str | None,
+        modified_files: list[str],
+    ) -> tuple[bool, list[str]]:
         if modified_files:
             valid_files = [
                 f for f in modified_files
@@ -197,10 +197,10 @@ class UndoService:
 
     def _log_undo_event(
         self,
-        task_id: Optional[str],
-        rolled_back_patches: List[str],
+        task_id: str | None,
+        rolled_back_patches: list[str],
         git_reverted: bool,
-        reverted_files: List[str],
+        reverted_files: list[str],
     ) -> None:
         undo_event = {
             "event": "memory.undo",

@@ -22,7 +22,7 @@ import subprocess
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.toolkit.agent_registry import load_agent_registry
 
@@ -46,19 +46,19 @@ SYSTEM_INSTRUCTION = (
 
 @dataclass
 class DispatchResult:
-    task_id: Optional[str]
+    task_id: str | None
     agent: str
     adapter: str
     ok: bool
-    exit_code: Optional[int]
+    exit_code: int | None
     stdout: str
     stderr: str
-    evidence_path: Optional[str]
+    evidence_path: str | None
     duration_sec: float
     dry_run: bool
-    error: Optional[str] = None
+    error: str | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -68,7 +68,7 @@ class CliAgentAdapter:
     def __init__(self, root: Path):
         self.root = root
 
-    def load_agent_config(self, agent_id: str) -> Dict[str, Any]:
+    def load_agent_config(self, agent_id: str) -> dict[str, Any]:
         registry = load_agent_registry(self.root)
         cfg = registry.get("agent", {}).get(agent_id, {})
         return {
@@ -76,7 +76,7 @@ class CliAgentAdapter:
             "dispatch_flags": list(cfg.get("dispatch_flags") or []),
         }
 
-    def build_command(self, agent_id: str, prompt: str) -> List[str]:
+    def build_command(self, agent_id: str, prompt: str) -> list[str]:
         cfg = self.load_agent_config(agent_id)
         base = list(cfg.get("command") or [agent_id])
         flags = list(cfg.get("dispatch_flags") or [])
@@ -103,7 +103,7 @@ class CliAgentAdapter:
         agent_id: str,
         prompt: str,
         timeout: float,
-        env: Optional[Dict[str, str]] = None,
+        env: dict[str, str] | None = None,
     ) -> DispatchResult:
         import os as _os
 
@@ -191,9 +191,9 @@ class DispatcherEngine:
 
     def _build_context_pack(
         self,
-        task_id: Optional[str],
+        task_id: str | None,
         task_text: str = "",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Pre-dispatch hook: build context pack via ContextPackBuilder."""
         try:
             from memory_os.core.config import MemoryOSConfig
@@ -236,7 +236,7 @@ class DispatcherEngine:
         task_id: str,
         adapter: str,
         result: DispatchResult,
-        context_pack: Optional[Dict[str, Any]] = None,
+        context_pack: dict[str, Any] | None = None,
     ) -> Path:
         ev_dir = self._evidence_dir(task_id)
         ts = int(time.time())
@@ -294,7 +294,7 @@ class DispatcherEngine:
             digest = hashlib.sha1(f"handoff:{task_id}:{agent_id}".encode()).hexdigest()[:8]
             node_id = f"handoff:{slug}-{digest}"
 
-            evidence_parts: List[str] = []
+            evidence_parts: list[str] = []
             pack = self.root / "agent_context" / "context_packs" / f"handoff_{task_id}.md"
             if pack.exists():
                 try:
@@ -314,7 +314,7 @@ class DispatcherEngine:
             import sys as _sys
             print(f'Ignored exception: {_e}', file=_sys.stderr)
 
-    def _write_task_memory(self, task: Dict[str, Any], result: DispatchResult) -> None:
+    def _write_task_memory(self, task: dict[str, Any], result: DispatchResult) -> None:
         """Write a completed task as a memory fact node for future retrieval."""
         import hashlib
         import re as _re
@@ -334,7 +334,7 @@ class DispatcherEngine:
                 summary += f" — {goal[:100]}"
             summary += f" [adapter={adapter}, duration={duration}]"
 
-            evidence_parts: List[str] = []
+            evidence_parts: list[str] = []
             if result.evidence_path:
                 try:
                     ev = Path(result.evidence_path)
@@ -378,11 +378,11 @@ class DispatcherEngine:
 
     def shell(
         self,
-        task_id: Optional[str],
-        cmd: List[str],
+        task_id: str | None,
+        cmd: list[str],
         dry_run: bool = False,
         timeout: float = MAX_TIMEOUT_SEC,
-        env: Optional[Dict[str, str]] = None,
+        env: dict[str, str] | None = None,
     ) -> DispatchResult:
         pack = self._build_context_pack(task_id, " ".join(cmd))
         import os
@@ -442,8 +442,8 @@ class DispatcherEngine:
 
     def script(
         self,
-        task_id: Optional[str],
-        subcommand: List[str],
+        task_id: str | None,
+        subcommand: list[str],
         dry_run: bool = False,
         timeout: float = 120.0,
     ) -> DispatchResult:
@@ -501,7 +501,7 @@ class DispatcherEngine:
 
     def local_model(
         self,
-        task_id: Optional[str],
+        task_id: str | None,
         prompt: str,
         system_prompt: str = "You are a helpful assistant.",
         dry_run: bool = False,
@@ -554,12 +554,12 @@ class DispatcherEngine:
 
     def _build_cli_context(
         self,
-        task_id: Optional[str],
+        task_id: str | None,
         extra_context: str = "",
-        pack: Optional[Dict[str, Any]] = None,
+        pack: dict[str, Any] | None = None,
     ) -> str:
         """Build a structured context prompt for a CLI agent dispatch."""
-        parts: List[str] = []
+        parts: list[str] = []
         parts.append("# System Instruction")
         parts.append(SYSTEM_INSTRUCTION)
         parts.append("")
@@ -627,7 +627,7 @@ class DispatcherEngine:
 
     def cli_agent(
         self,
-        task_id: Optional[str],
+        task_id: str | None,
         agent_id: str,
         extra_context: str = "",
         dry_run: bool = False,
@@ -673,7 +673,7 @@ class DispatcherEngine:
         self,
         plan,   # ExecutionPlan from router_plan
         dry_run: bool = False,
-        extra_cmd: Optional[List[str]] = None,
+        extra_cmd: list[str] | None = None,
     ) -> DispatchResult:
         """Execute a RouterPlan using the appropriate adapter."""
         task_id = plan.task_id

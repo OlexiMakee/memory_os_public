@@ -15,9 +15,9 @@ from __future__ import annotations
 import json
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 _TASKS_FILE = "agent_context/tasks.jsonl"
@@ -27,7 +27,7 @@ _LEASES_FILE = "agent_context/leases.json"
 _VALID_STATUSES = {"pending", "claimed", "running", "blocked", "review", "done"}
 _VALID_RISKS = {"low", "medium", "high"}
 
-_TRANSITIONS: Dict[str, List[str]] = {
+_TRANSITIONS: dict[str, list[str]] = {
     "pending":  ["claimed", "done"],
     "claimed":  ["running", "blocked", "pending"],
     "running":  ["blocked", "review", "done"],
@@ -38,7 +38,7 @@ _TRANSITIONS: Dict[str, List[str]] = {
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _short_id() -> str:
@@ -57,10 +57,10 @@ class TaskKernel:
     # Storage helpers                                                       #
     # ------------------------------------------------------------------ #
 
-    def _load_tasks(self) -> List[Dict[str, Any]]:
+    def _load_tasks(self) -> list[dict[str, Any]]:
         if not self.tasks_path.exists():
             return []
-        records: Dict[str, Dict] = {}
+        records: dict[str, dict] = {}
         for line in self.tasks_path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
@@ -74,19 +74,19 @@ class TaskKernel:
                 records[task_id] = rec  # last write wins
         return list(records.values())
 
-    def _load_task(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def _load_task(self, task_id: str) -> dict[str, Any] | None:
         for t in self._load_tasks():
             if t["id"] == task_id:
                 return t
         return None
 
-    def _append_task(self, task: Dict[str, Any]) -> None:
+    def _append_task(self, task: dict[str, Any]) -> None:
         with self.tasks_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(task, ensure_ascii=False) + "\n")
 
     def _append_event(self, task_id: str, event: str,
-                      agent: Optional[str] = None,
-                      reason: Optional[str] = None) -> None:
+                      agent: str | None = None,
+                      reason: str | None = None) -> None:
         record = {"task_id": task_id, "event": event, "ts": _now_iso()}
         if agent:
             record["agent"] = agent
@@ -97,7 +97,7 @@ class TaskKernel:
         with self.events_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def _load_leases(self) -> Dict[str, Any]:
+    def _load_leases(self) -> dict[str, Any]:
         if not self.leases_path.exists():
             return {}
         try:
@@ -105,14 +105,14 @@ class TaskKernel:
         except (json.JSONDecodeError, OSError):
             return {}
 
-    def _save_leases(self, leases: Dict[str, Any]) -> None:
+    def _save_leases(self, leases: dict[str, Any]) -> None:
         self.leases_path.write_text(json.dumps(leases, indent=2, ensure_ascii=False), encoding="utf-8")
 
     # ------------------------------------------------------------------ #
     # Public API                                                            #
     # ------------------------------------------------------------------ #
 
-    def list_leases(self) -> Dict[str, Any]:
+    def list_leases(self) -> dict[str, Any]:
         return self._load_leases()
 
     def create(
@@ -120,13 +120,13 @@ class TaskKernel:
         title: str,
         goal: str = "",
         risk: str = "low",
-        capabilities: Optional[List[str]] = None,
-        done_criteria: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        capabilities: list[str] | None = None,
+        done_criteria: str | None = None,
+    ) -> dict[str, Any]:
         if risk not in _VALID_RISKS:
             raise ValueError(f"risk must be one of {_VALID_RISKS}")
         now = _now_iso()
-        task: Dict[str, Any] = {
+        task: dict[str, Any] = {
             "id": f"task_{_short_id()}",
             "title": title,
             "goal": goal,
@@ -151,10 +151,10 @@ class TaskKernel:
 
     def list_tasks(
         self,
-        status: Optional[str] = None,
-        agent: Optional[str] = None,
-        risk: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
+        status: str | None = None,
+        agent: str | None = None,
+        risk: str | None = None,
+    ) -> list[dict[str, Any]]:
         tasks = self._load_tasks()
         if status:
             tasks = [t for t in tasks if t.get("status") == status]
@@ -164,10 +164,10 @@ class TaskKernel:
             tasks = [t for t in tasks if t.get("risk") == risk]
         return tasks
 
-    def get(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def get(self, task_id: str) -> dict[str, Any] | None:
         return self._load_task(task_id)
 
-    def _update(self, task_id: str, updates: Dict[str, Any]) -> Dict[str, Any]:
+    def _update(self, task_id: str, updates: dict[str, Any]) -> dict[str, Any]:
         task = self._load_task(task_id)
         if task is None:
             raise KeyError(f"Task not found: {task_id}")
@@ -176,14 +176,14 @@ class TaskKernel:
         self._append_task(task)
         return task
 
-    def claim(self, task_id: str, agent: str, lease_minutes: int = 30) -> Dict[str, Any]:
+    def claim(self, task_id: str, agent: str, lease_minutes: int = 30) -> dict[str, Any]:
         task = self._load_task(task_id)
         if task is None:
             raise KeyError(f"Task not found: {task_id}")
         if task["status"] not in ("pending", "blocked"):
             raise ValueError(f"Cannot claim task in status '{task['status']}'")
         from datetime import timedelta
-        expires = (datetime.now(timezone.utc) + timedelta(minutes=lease_minutes)).replace(microsecond=0).isoformat()
+        expires = (datetime.now(UTC) + timedelta(minutes=lease_minutes)).replace(microsecond=0).isoformat()
         leases = self._load_leases()
         leases[task_id] = {"owner": agent, "expires": expires}
         self._save_leases(leases)
@@ -191,7 +191,7 @@ class TaskKernel:
         self._append_event(task_id, "claimed", agent=agent)
         return task
 
-    def start(self, task_id: str) -> Dict[str, Any]:
+    def start(self, task_id: str) -> dict[str, Any]:
         task = self._load_task(task_id)
         if task is None:
             raise KeyError(f"Task not found: {task_id}")
@@ -201,7 +201,7 @@ class TaskKernel:
         self._append_event(task_id, "started", agent=task.get("agent"))
         return task
 
-    def block(self, task_id: str, reason: str) -> Dict[str, Any]:
+    def block(self, task_id: str, reason: str) -> dict[str, Any]:
         task = self._load_task(task_id)
         if task is None:
             raise KeyError(f"Task not found: {task_id}")
@@ -211,26 +211,26 @@ class TaskKernel:
         self._append_event(task_id, "blocked", reason=reason)
         return task
 
-    def review(self, task_id: str, summary: Optional[str] = None) -> Dict[str, Any]:
+    def review(self, task_id: str, summary: str | None = None) -> dict[str, Any]:
         task = self._load_task(task_id)
         if task is None:
             raise KeyError(f"Task not found: {task_id}")
         if task["status"] not in ("running",):
             raise ValueError(f"Cannot move task to review from status '{task['status']}'")
-        updates: Dict[str, Any] = {"status": "review"}
+        updates: dict[str, Any] = {"status": "review"}
         if summary:
             updates["handoff_summary"] = summary
         task = self._update(task_id, updates)
         self._append_event(task_id, "review", agent=task.get("agent"))
         return task
 
-    def done(self, task_id: str, summary: Optional[str] = None) -> Dict[str, Any]:
+    def done(self, task_id: str, summary: str | None = None) -> dict[str, Any]:
         task = self._load_task(task_id)
         if task is None:
             raise KeyError(f"Task not found: {task_id}")
         if task["status"] not in ("running", "review", "pending", "blocked"):
             raise ValueError(f"Cannot mark done from status '{task['status']}'")
-        updates: Dict[str, Any] = {"status": "done"}
+        updates: dict[str, Any] = {"status": "done"}
         if summary:
             updates["handoff_summary"] = summary
         task = self._update(task_id, updates)
@@ -240,7 +240,7 @@ class TaskKernel:
         self._append_event(task_id, "done", agent=task.get("agent"))
         return task
 
-    def unclaim(self, task_id: str) -> Dict[str, Any]:
+    def unclaim(self, task_id: str) -> dict[str, Any]:
         """Release a claim without completing the task — returns to pending."""
         task = self._load_task(task_id)
         if task is None:
@@ -257,7 +257,7 @@ class TaskKernel:
         self._append_event(task_id, "unclaimed")
         return task
 
-    def expire_stale(self, hours: float = 24.0, title_prefix: str = "telegram") -> List[Dict[str, Any]]:
+    def expire_stale(self, hours: float = 24.0, title_prefix: str = "telegram") -> list[dict[str, Any]]:
         """Auto-close chat-originated tasks with no activity for `hours`.
 
         Telegram dispatch creates a kernel task per chat message and nothing
@@ -265,9 +265,9 @@ class TaskKernel:
         running/blocked forever. Only tasks whose title starts with
         `title_prefix` are touched — real work items stay untouched.
         """
-        from datetime import datetime, timedelta, timezone
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
-        expired: List[Dict[str, Any]] = []
+        from datetime import datetime, timedelta
+        cutoff = datetime.now(UTC) - timedelta(hours=hours)
+        expired: list[dict[str, Any]] = []
         for task in self._load_tasks():
             if task.get("status") not in ("pending", "claimed", "running", "blocked", "review"):
                 continue
@@ -277,7 +277,7 @@ class TaskKernel:
             try:
                 updated = datetime.fromisoformat(updated_raw.replace("Z", "+00:00"))
                 if updated.tzinfo is None:
-                    updated = updated.replace(tzinfo=timezone.utc)
+                    updated = updated.replace(tzinfo=UTC)
             except ValueError:
                 continue
             if updated >= cutoff:
@@ -293,7 +293,7 @@ class TaskKernel:
             expired.append(task)
         return expired
 
-    def stale_leases(self) -> List[Dict[str, Any]]:
+    def stale_leases(self) -> list[dict[str, Any]]:
         """Return leases that are past their expiry time."""
         leases = self._load_leases()
         now = _now_iso()
@@ -303,13 +303,13 @@ class TaskKernel:
                 stale.append({"task_id": task_id, **lease})
         return stale
 
-    def release_stale_leases(self) -> List[Dict[str, Any]]:
+    def release_stale_leases(self) -> list[dict[str, Any]]:
         """Deterministically heal tasks whose lease expired.
 
         claimed -> pending (lease vanished before work really started)
         running/review -> blocked (agent disappeared mid-flight)
         """
-        healed: List[Dict[str, Any]] = []
+        healed: list[dict[str, Any]] = []
         for lease in self.stale_leases():
             task = self.get(lease["task_id"])
             if not task:
@@ -332,7 +332,7 @@ class TaskKernel:
                 healed.append({"task_id": lease["task_id"], "action": "block", "status": updated["status"]})
         return healed
 
-    def events(self, task_id: Optional[str] = None, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    def events(self, task_id: str | None = None, limit: int | None = None) -> list[dict[str, Any]]:
         if not self.events_path.exists():
             return []
         records = []

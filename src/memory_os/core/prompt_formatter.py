@@ -4,7 +4,7 @@ Memory OS — Portable Agent Memory Kernel
 """
 
 import re
-from typing import List, Dict, Any
+from typing import Any
 from xml.sax.saxutils import escape
 
 def wrap_in_xml(tag_name: str, content: str) -> str:
@@ -17,7 +17,7 @@ def wrap_in_xml(tag_name: str, content: str) -> str:
     """
     return f"<{tag_name}>\n{escape(content.strip())}\n</{tag_name}>"
 
-def format_user_profile(profile_dict: Dict[str, Any]) -> str:
+def format_user_profile(profile_dict: dict[str, Any]) -> str:
     """
     Formats a dictionary of user preferences into dense key=value format.
     Example:
@@ -66,7 +66,7 @@ def markdown_table_to_html(md_table: str) -> str:
     html_parts.append("</table>")
     return "".join(html_parts)
 
-def compress_dialog(dialog_list: List[Dict[str, str]]) -> str:
+def compress_dialog(dialog_list: list[dict[str, str]]) -> str:
     """
     Compresses multi-turn dialogue lists into a sequence of concise statements
     for the model prompt context, stripping formatting overhead.

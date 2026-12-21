@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Tuple, Optional
+from typing import Any
 import time
 import threading
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ class IMemoryAuditor(ABC):
     """
     def __init__(self):
         self._state = "idle"  # idle, running, paused
-        self._current_target: Optional[Tuple[str, str]] = None
+        self._current_target: tuple[str, str] | None = None
         self._last_log: str = "Ready"
 
     @property
@@ -35,7 +35,7 @@ class IMemoryAuditor(ABC):
         self._state = value
 
     @property
-    def current_target(self) -> Optional[Tuple[str, str]]:
+    def current_target(self) -> tuple[str, str] | None:
         return self._current_target
 
     @property
@@ -62,7 +62,7 @@ class IMemoryAuditor(ABC):
 class AuditorManager:
     """Manages the background execution of multiple auditors."""
     def __init__(self):
-        self.auditors: Dict[str, IMemoryAuditor] = {}
+        self.auditors: dict[str, IMemoryAuditor] = {}
         self.lock = threading.Lock()
         self._running = True
         self._thread = threading.Thread(target=self._worker_loop, daemon=True)
@@ -72,7 +72,7 @@ class AuditorManager:
         with self.lock:
             self.auditors[auditor.config.name] = auditor
 
-    def get_status(self) -> List[Dict[str, Any]]:
+    def get_status(self) -> list[dict[str, Any]]:
         with self.lock:
             status = []
             for name, aud in self.auditors.items():

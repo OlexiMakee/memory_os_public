@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from typing import Optional
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.repository import MemoryRepository
@@ -20,7 +19,7 @@ def _write_nodes(path: Path, nodes: list[dict]) -> None:
     )
 
 
-def _node(node_id: str, summary: str, tags: Optional[list[str]] = None) -> dict:
+def _node(node_id: str, summary: str, tags: list[str] | None = None) -> dict:
     return {
         "id": node_id,
         "type": "fact",

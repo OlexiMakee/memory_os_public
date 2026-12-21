@@ -1,11 +1,9 @@
 import json
-from datetime import timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 
-UTC = timezone.utc
-def write_if_missing(path: Path, content: str, actions: List[str]) -> None:
+def write_if_missing(path: Path, content: str, actions: list[str]) -> None:
     if path.exists():
         actions.append(f"exists {path}")
         return
@@ -13,7 +11,7 @@ def write_if_missing(path: Path, content: str, actions: List[str]) -> None:
     path.write_text(content, encoding="utf-8")
     actions.append(f"created {path}")
 
-def append_if_absent(path: Path, marker: str, content: str, actions: List[str]) -> None:
+def append_if_absent(path: Path, marker: str, content: str, actions: list[str]) -> None:
     if path.exists():
         text = path.read_text(encoding="utf-8", errors="ignore")
         if marker in text:
@@ -26,7 +24,7 @@ def append_if_absent(path: Path, marker: str, content: str, actions: List[str]) 
     path.write_text(content.lstrip(), encoding="utf-8")
     actions.append(f"created {path}")
 
-def _safe_yaml_dump(payload: Dict[str, Any]) -> str:
+def _safe_yaml_dump(payload: dict[str, Any]) -> str:
     try:
         import yaml
     except ModuleNotFoundError:

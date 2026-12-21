@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 try:
     import psutil
@@ -23,7 +23,7 @@ try:
 except ImportError:
     _PSUTIL = False
 
-DEFAULT_LOAD_CONFIG: Dict[str, float] = {
+DEFAULT_LOAD_CONFIG: dict[str, float] = {
     "max_cpu": 75.0,   # % — above this, inference is paused
     "max_ram": 85.0,   # %
     "max_temp": 80.0,  # °C — used only when sensor is available
@@ -31,7 +31,7 @@ DEFAULT_LOAD_CONFIG: Dict[str, float] = {
 
 
 class LoadSnapshot:
-    def __init__(self, cpu: float, ram: float, temp: Optional[float]):
+    def __init__(self, cpu: float, ram: float, temp: float | None):
         self.cpu  = cpu
         self.ram  = ram
         self.temp = temp
@@ -68,10 +68,10 @@ class ResourceGuard:
 
     def __init__(
         self,
-        max_cpu:  Optional[float] = None,   # % — above this, inference is paused
-        max_ram:  Optional[float] = None,   # %
-        max_temp: Optional[float] = None,   # °C — used only when sensor is available
-        config: Optional[Any] = None,
+        max_cpu:  float | None = None,   # % — above this, inference is paused
+        max_ram:  float | None = None,   # %
+        max_temp: float | None = None,   # °C — used only when sensor is available
+        config: Any | None = None,
     ):
         settings = {**DEFAULT_LOAD_CONFIG, **(config.data.get("resources", {}) if config else {})}
         self.max_cpu  = max_cpu if max_cpu is not None else settings["max_cpu"]
@@ -110,7 +110,7 @@ class ResourceGuard:
         return False
 
     # ------------------------------------------------------------------
-    def _read_temp(self) -> Optional[float]:
+    def _read_temp(self) -> float | None:
         if not _PSUTIL:
             return None
         try:

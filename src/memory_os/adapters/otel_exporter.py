@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import sqlite3
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.core import MemoryOS
@@ -39,11 +39,11 @@ class OtelExporter:
     def __init__(self, config: MemoryOSConfig):
         self.config = config
 
-    def audit(self) -> Dict[str, Any]:
+    def audit(self) -> dict[str, Any]:
         """Instant check to determine if the OpenTelemetry SDK is available."""
         return {"available": is_available()}
 
-    def export(self, dry_run: bool = True, sample_rate: float = 1.0) -> Dict[str, Any]:
+    def export(self, dry_run: bool = True, sample_rate: float = 1.0) -> dict[str, Any]:
         """Reads telemetry and performance metrics, samples them deterministically,
 
         and builds OpenTelemetry spans and metrics if SDK is installed.

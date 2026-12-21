@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.toolkit.memory_graph_service import MemoryGraphService
 
-NODE_TYPE_COLORS: Dict[str, str] = {
+NODE_TYPE_COLORS: dict[str, str] = {
     "fact": "#3B82F6",
     "decision": "#8B5CF6",
     "task": "#F59E0B",
@@ -23,7 +23,7 @@ NODE_TYPE_COLORS: Dict[str, str] = {
     "module_cluster": "#7C3AED",
 }
 
-EDGE_TYPE_COLORS: Dict[str, str] = {
+EDGE_TYPE_COLORS: dict[str, str] = {
     "relates_to": "#9CA3AF",
     "implements": "#10B981",
     "fixes": "#EF4444",
@@ -51,7 +51,7 @@ DEFAULT_EDGE_COLOR = "#9CA3AF"
 class GraphVisualizer:
     """Generates interactive standalone HTML graph visualizations for Memory OS."""
 
-    def __init__(self, config: Optional[MemoryOSConfig] = None) -> None:
+    def __init__(self, config: MemoryOSConfig | None = None) -> None:
         self.config = config or MemoryOSConfig()
         self.service = MemoryGraphService(self.config)
 
@@ -61,7 +61,7 @@ class GraphVisualizer:
     def _get_edge_color(self, edge_type: str) -> str:
         return EDGE_TYPE_COLORS.get(edge_type.lower(), DEFAULT_EDGE_COLOR)
 
-    def generate_html(self, output_path: Optional[Path] = None) -> Path:
+    def generate_html(self, output_path: Path | None = None) -> Path:
         if output_path is None:
             output_path = self.config.memory_dir / "graph.html"
         output_path = Path(output_path)
@@ -71,7 +71,7 @@ class GraphVisualizer:
         raw_nodes = graph_data.get("nodes", [])
         raw_edges = graph_data.get("edges", [])
 
-        vis_nodes: List[Dict[str, Any]] = []
+        vis_nodes: list[dict[str, Any]] = []
         for n in raw_nodes:
             nid = str(n.get("id", ""))
             ntype = str(n.get("type", "unknown"))
@@ -104,7 +104,7 @@ class GraphVisualizer:
                 }
             )
 
-        vis_edges: List[Dict[str, Any]] = []
+        vis_edges: list[dict[str, Any]] = []
         for i, e in enumerate(raw_edges):
             src = str(e.get("source") or e.get("from", ""))
             tgt = str(e.get("target") or e.get("to", ""))
@@ -128,7 +128,7 @@ class GraphVisualizer:
         output_path.write_text(html_content, encoding="utf-8")
         return output_path
 
-    def _build_html(self, nodes: List[Dict[str, Any]], edges: List[Dict[str, Any]]) -> str:
+    def _build_html(self, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> str:
         nodes_json = json.dumps(nodes, ensure_ascii=False)
         edges_json = json.dumps(edges, ensure_ascii=False)
         node_colors_json = json.dumps(NODE_TYPE_COLORS, ensure_ascii=False)

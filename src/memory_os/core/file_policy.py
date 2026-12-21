@@ -5,7 +5,7 @@ from __future__ import annotations
 import fnmatch
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Tuple, Union
+from collections.abc import Iterable, Sequence
 
 from memory_os.core.safe_id import confine_to_root
 
@@ -33,11 +33,11 @@ class FilePolicyDecision:
     reason: str = ""
 
 
-def normalize_rel_path(path: Union[Path, str]) -> str:
+def normalize_rel_path(path: Path | str) -> str:
     return str(path).replace("\\", "/").lstrip("./")
 
 
-def load_export_ignore_patterns(root: Path) -> List[str]:
+def load_export_ignore_patterns(root: Path) -> list[str]:
     """Read the subset of .gitattributes patterns that use export-ignore.
 
     This intentionally implements only the conservative matching Memory OS
@@ -47,7 +47,7 @@ def load_export_ignore_patterns(root: Path) -> List[str]:
     if not attrs_path.is_file():
         return []
 
-    patterns: List[str] = []
+    patterns: list[str] = []
     try:
         lines = attrs_path.read_text(encoding="utf-8", errors="ignore").splitlines()
     except Exception:
@@ -91,8 +91,8 @@ def matches_export_ignore(rel_path: str, patterns: Sequence[str]) -> bool:
 def classify_private_path(
     rel_path: str,
     *,
-    export_ignore_patterns: Optional[Sequence[str]] = None,
-) -> Optional[str]:
+    export_ignore_patterns: Sequence[str] | None = None,
+) -> str | None:
     rel = normalize_rel_path(rel_path)
     rel_lower = rel.lower()
 
@@ -110,7 +110,7 @@ def classify_private_path(
 def is_private_path(
     rel_path: str,
     *,
-    export_ignore_patterns: Optional[Sequence[str]] = None,
+    export_ignore_patterns: Sequence[str] | None = None,
 ) -> bool:
     return classify_private_path(rel_path, export_ignore_patterns=export_ignore_patterns) is not None
 
@@ -121,8 +121,8 @@ def resolve_ingest_path(
     *,
     allow_outside_root: bool = False,
     include_private: bool = False,
-    export_ignore_patterns: Optional[Sequence[str]] = None,
-) -> Tuple[Optional[Path], FilePolicyDecision]:
+    export_ignore_patterns: Sequence[str] | None = None,
+) -> tuple[Path | None, FilePolicyDecision]:
     """Resolve a user-supplied ingest path before any adapter reads it."""
     root = Path(root).resolve()
     if allow_outside_root:
@@ -148,9 +148,9 @@ def resolve_ingest_path(
     return resolved, FilePolicyDecision(True, "")
 
 
-def unique_existing_files(paths: Iterable[Path]) -> List[Path]:
+def unique_existing_files(paths: Iterable[Path]) -> list[Path]:
     seen = set()
-    out: List[Path] = []
+    out: list[Path] = []
     for path in paths:
         try:
             resolved = path.resolve()

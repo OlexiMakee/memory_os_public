@@ -1,13 +1,11 @@
 import argparse
 import json
 import sys
-from datetime import timezone
 from pathlib import Path
 
 from memory_os import MemoryOSConfig
 from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 
-UTC = timezone.utc
 
 
 def cmd_giant_scan(args: argparse.Namespace, config: MemoryOSConfig) -> int:

@@ -16,13 +16,13 @@ from __future__ import annotations
 import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 # ---------------------------------------------------------------------------
 # Capability → agent kind preference (ordered, first match wins)
 # ---------------------------------------------------------------------------
-_CAP_PREFERENCE: List[tuple] = [
+_CAP_PREFERENCE: list[tuple] = [
     # Capability substring       Preferred kind            Fallback kind
     ("memory.search",           "script",                 "local_model"),
     ("memory.write",            "script",                 "local_model"),
@@ -63,29 +63,29 @@ def _ollama_http_available() -> bool:
 
 @dataclass
 class ExecutionPlan:
-    task_id: Optional[str]
+    task_id: str | None
     text: str
     agent: str
     agent_kind: str
     mode: str
-    capabilities_matched: List[str]
-    fallback: Optional[str]
+    capabilities_matched: list[str]
+    fallback: str | None
     requires_review: bool
     estimated_cost: str          # "zero", "cheap", "limited"
     rationale: str
     budget_degraded: bool        # True if downgraded due to budget exhaustion
-    blocked_reason: Optional[str] = None
+    blocked_reason: str | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 class RouterPlan:
     def __init__(self, root: Path):
         self.root = root
-        self._registry: Optional[Dict[str, Any]] = None
+        self._registry: dict[str, Any] | None = None
 
-    def _available_agents(self) -> List[Dict[str, Any]]:
+    def _available_agents(self) -> list[dict[str, Any]]:
         """Return agents whose CLI binary is present in PATH and healthy (not rate limited or unreachable)."""
         from memory_os.toolkit.agent_health import AgentHealthProbe
         from memory_os.toolkit.agent_registry import load_agent_registry
@@ -110,19 +110,19 @@ class RouterPlan:
 
     def _pick_agent(
         self,
-        required_caps: List[str],
+        required_caps: list[str],
         risk: str,
         budget_exhausted: bool,
-    ) -> tuple[Optional[Dict], Optional[Dict]]:
+    ) -> tuple[dict | None, dict | None]:
         """Return (primary_agent, fallback_agent) from the available registry."""
         available = self._available_agents()
         if not available:
             return None, None
 
-        def _agents_by_kind(kind: str) -> List[Dict]:
+        def _agents_by_kind(kind: str) -> list[dict]:
             return [a for a in available if a.get("kind") == kind]
 
-        def _first_capable(kind: str, caps: List[str]) -> Optional[Dict]:
+        def _first_capable(kind: str, caps: list[str]) -> dict | None:
             candidates = _agents_by_kind(kind)
             for a in candidates:
                 a_caps = a.get("capabilities", [])
@@ -173,10 +173,10 @@ class RouterPlan:
 
     def route(
         self,
-        task_id: Optional[str] = None,
+        task_id: str | None = None,
         text: str = "",
         risk: str = "low",
-        capabilities: Optional[List[str]] = None,
+        capabilities: list[str] | None = None,
     ) -> ExecutionPlan:
         """Produce an execution plan for the given task or free text."""
         from memory_os.toolkit.task_kernel import TaskKernel

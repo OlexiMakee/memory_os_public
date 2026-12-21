@@ -1,4 +1,4 @@
-from typing import List, Any, Optional, Dict
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import multiprocessing
@@ -9,7 +9,7 @@ class HardwareScheduler(IHardwareScheduler):
 
     def __init__(self, mode: str = "normal"):
         self.mode = mode
-        self._cache: Dict[str, Dict[str, Any]] = {}
+        self._cache: dict[str, dict[str, Any]] = {}
         self.max_workers = self.cpu_worker_limit(mode)
 
     @staticmethod
@@ -21,7 +21,7 @@ class HardwareScheduler(IHardwareScheduler):
             return cpu_count
         return max(1, cpu_count // 2)
 
-    def execute_parallel(self, func: Any, items: List[Any], max_workers: Optional[int] = None) -> List[Any]:
+    def execute_parallel(self, func: Any, items: list[Any], max_workers: int | None = None) -> list[Any]:
         """Execute a function in parallel across items. Uses ThreadPool for I/O bounds by default.
         Could be expanded to switch to ProcessPool for CPU-bound tasks.
 
@@ -32,7 +32,7 @@ class HardwareScheduler(IHardwareScheduler):
         preserved to match the previous executor.map-based contract.
         """
         workers = max_workers if max_workers else self.max_workers
-        results: List[Any] = [None] * len(items)
+        results: list[Any] = [None] * len(items)
         with ThreadPoolExecutor(max_workers=workers) as executor:
             future_to_index = {executor.submit(func, item): i for i, item in enumerate(items)}
             for future in as_completed(future_to_index):
@@ -43,7 +43,7 @@ class HardwareScheduler(IHardwareScheduler):
                     results[i] = {"ok": False, "item": items[i], "error": str(exc)}
         return results
 
-    def cache_get(self, key: str) -> Optional[Any]:
+    def cache_get(self, key: str) -> Any | None:
         if key in self._cache:
             entry = self._cache[key]
             if entry["expires_at"] is None or entry["expires_at"] > time.time():
@@ -52,7 +52,7 @@ class HardwareScheduler(IHardwareScheduler):
                 del self._cache[key]
         return None
 
-    def cache_set(self, key: str, value: Any, ttl_seconds: Optional[int] = None) -> None:
+    def cache_set(self, key: str, value: Any, ttl_seconds: int | None = None) -> None:
         expires_at = time.time() + ttl_seconds if ttl_seconds else None
         self._cache[key] = {
             "value": value,

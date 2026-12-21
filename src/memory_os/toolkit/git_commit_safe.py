@@ -13,7 +13,7 @@ import fcntl
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator, List
+from collections.abc import Iterator
 
 
 class GitCommitSafeError(RuntimeError):
@@ -32,7 +32,7 @@ def _commit_lock(root: Path) -> Iterator[None]:
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-def _run_git(root: Path, args: List[str]) -> subprocess.CompletedProcess:
+def _run_git(root: Path, args: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", *args],
         cwd=str(root),
@@ -41,7 +41,7 @@ def _run_git(root: Path, args: List[str]) -> subprocess.CompletedProcess:
     )
 
 
-def safe_commit(root: Path, files: List[str], message: str) -> str:
+def safe_commit(root: Path, files: list[str], message: str) -> str:
     """Stage exactly `files` and commit, holding a lock across the whole sequence.
 
     Raises GitCommitSafeError if another process's changes land in the index

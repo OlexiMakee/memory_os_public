@@ -2,7 +2,8 @@ import hashlib
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any
+from collections.abc import Iterable
 
 from memory_os.core.adapters import DomainAdapterRegistry
 from memory_os.core.file_policy import classify_private_path, load_export_ignore_patterns
@@ -10,7 +11,7 @@ from memory_os.core.file_policy import classify_private_path, load_export_ignore
 class ContextRegistry:
     """Standalone developer memory indexing engine. Builds compact context snapshots."""
 
-    def __init__(self, root_dir: str, domain_adapters: Optional[DomainAdapterRegistry] = None):
+    def __init__(self, root_dir: str, domain_adapters: DomainAdapterRegistry | None = None):
         self.root_dir = Path(root_dir).resolve()
         self.domain_adapters = domain_adapters or DomainAdapterRegistry()
 
@@ -101,10 +102,10 @@ class ContextRegistry:
 
 
 
-    def build_pointer(self, path: Path, text: str, max_preview_chars: int) -> Dict[str, Any]:
+    def build_pointer(self, path: Path, text: str, max_preview_chars: int) -> dict[str, Any]:
         """Construct layer pointer mappings."""
         suffix = path.suffix.lower()
-        meta: Dict[str, Any] = {
+        meta: dict[str, Any] = {
             "layer": self.layer_for(path),
             "file": self.rel(path),
             "bytes": path.stat().st_size,
@@ -131,13 +132,13 @@ class ContextRegistry:
 
     def build_snapshot(
         self,
-        paths: List[str],
+        paths: list[str],
         include_telemetry: bool = False,
         max_items: int = 160,
         max_file_bytes: int = 220000,
         max_preview_chars: int = 360,
         exclude_private: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Generate structured context nodes list."""
         excluded_dirs = {".git", ".tmp.driveupload", ".venv", "venv", "venv_auto", "node_modules", "__pycache__", ".pytest_cache", "data"}
         text_suffixes = {".md", ".txt", ".json", ".jsonl", ".py", ".js", ".css", ".html", ".sql", ".yml", ".yaml", ".toml"}

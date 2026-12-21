@@ -4,7 +4,7 @@ import json
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Set, Any, Optional
+from typing import Any
 
 from dataclasses import dataclass
 from memory_os.core.interfaces import IMemoryOSConfig, IMemoryStorage, ILlmProviderService
@@ -117,9 +117,9 @@ class MemoryCompactor:
 
     def __init__(
         self,
-        config: Optional[IMemoryOSConfig] = None,
-        repository: Optional[MemoryRepository] = None,
-        llm_service: Optional[ILlmProviderService] = None,
+        config: IMemoryOSConfig | None = None,
+        repository: MemoryRepository | None = None,
+        llm_service: ILlmProviderService | None = None,
     
     ):
         self.config = config or MemoryOSConfig()
@@ -128,20 +128,20 @@ class MemoryCompactor:
         self.llm_service = llm_service or DefaultLlmProviderService()
 
 
-    def _load_jsonl(self, path: Path) -> List[Dict[str, Any]]:
+    def _load_jsonl(self, path: Path) -> list[dict[str, Any]]:
         return self.storage.load_jsonl(path)
 
-    def _emit_event(self, event: Dict[str, Any]) -> None:
+    def _emit_event(self, event: dict[str, Any]) -> None:
         self.repository.emit_event(event)
 
-    def _call_llm(self, user_message: str, provider_override: Optional[str] = None, model_override: Optional[str] = None) -> str:
+    def _call_llm(self, user_message: str, provider_override: str | None = None, model_override: str | None = None) -> str:
         return self.llm_service.call_llm(user_message, SYSTEM_PROMPT, provider_override, model_override)
 
     # ------------------------------------------------------------------
     # 3-critic panel
     # ------------------------------------------------------------------
 
-    def _run_critic(self, critic_idx: int, nodes: List[Dict[str, Any]], provider: Optional[str], model: Optional[str]) -> List[Dict[str, Any]]:
+    def _run_critic(self, critic_idx: int, nodes: list[dict[str, Any]], provider: str | None, model: str | None) -> list[dict[str, Any]]:
         """Run one skeptic critic on proposed nodes. Returns list of {node_id, verdict, reason}."""
         slim = [{"node_id": n["id"], "type": n.get("type"), "summary": n.get("summary"), "evidence": n.get("evidence", [])} for n in nodes]
         user_msg = json.dumps({"nodes_to_review": slim}, ensure_ascii=False)
@@ -155,12 +155,12 @@ class MemoryCompactor:
             logger.warning(f"Critic {critic_idx} failed: {exc}")
             return [{"node_id": n["id"], "verdict": "reject", "reason": f"critic error: {exc}"} for n in nodes]
 
-    def _panel_vote(self, proposed_nodes: List[Dict[str, Any]], provider: Optional[str], model: Optional[str]) -> tuple:
+    def _panel_vote(self, proposed_nodes: list[dict[str, Any]], provider: str | None, model: str | None) -> tuple:
         """Run 3 independent critics in parallel. Node survives with >=2 approvals."""
         if not proposed_nodes:
             return [], []
-        approval: Dict[str, int] = {n["id"]: 0 for n in proposed_nodes}
-        all_votes: List[Dict[str, Any]] = []
+        approval: dict[str, int] = {n["id"]: 0 for n in proposed_nodes}
+        all_votes: list[dict[str, Any]] = []
         scheduler = HardwareScheduler(mode=getattr(self.config, "resource_mode", "normal"))
         critic_results = scheduler.execute_parallel(
             lambda critic_idx: self._run_critic(critic_idx, proposed_nodes, provider, model),
@@ -227,7 +227,7 @@ class MemoryCompactor:
                             self._emit_event(dep_event)
                             logger.info(f"Audit log: Node '{target_id}' is planned for deprecation to '{new_status}' due to edge '{edge['type']}' from '{source_id}'.")
 
-    def _process_single_batch(self, args: tuple) -> Dict[str, Any]:
+    def _process_single_batch(self, args: tuple) -> dict[str, Any]:
         """LLM call + 3-critic vote for one batch. No file I/O — returns pure data."""
         batch, batch_num, total_batches, existing_node_info, provider, model = args
         logger.info(f"Processing batch {batch_num}/{total_batches} ({len(batch)} capsules)...")
@@ -261,8 +261,8 @@ class MemoryCompactor:
             return {"batch_num": batch_num, "error": f"Invalid JSON: {exc}", "proposed_nodes": [], "proposed_edges": [], "timestamps": [], "critic_votes": []}
 
         try:
-            proposed_nodes: List[Dict[str, Any]] = []
-            proposed_edges: List[Dict[str, Any]] = []
+            proposed_nodes: list[dict[str, Any]] = []
+            proposed_edges: list[dict[str, Any]] = []
 
             if isinstance(payload, list) and len(payload) == 1 and isinstance(payload[0], dict) and ("nodes" in payload[0] or "edges" in payload[0]):
                 payload = payload[0]
@@ -301,7 +301,7 @@ class MemoryCompactor:
         except Exception as exc:
             return {"batch_num": batch_num, "error": f"batch processing failed: {exc}", "proposed_nodes": [], "proposed_edges": [], "timestamps": [], "critic_votes": []}
 
-    def compact_capsules(self, provider: Optional[str] = None, model: Optional[str] = None) -> int:
+    def compact_capsules(self, provider: str | None = None, model: str | None = None) -> int:
         task_capsules_path = self.config.capsules_file
         events_path = self.config.memory_dir / "events.jsonl"
         nodes_path = self.config.memory_dir / "nodes.jsonl"
@@ -315,7 +315,7 @@ class MemoryCompactor:
         capsules = [c.to_dict() for c in self.repository.get_task_capsules()]
 
         # 2. Get compacted timestamps from events
-        compacted_timestamps: Set[str] = set()
+        compacted_timestamps: set[str] = set()
         for ev in self._load_jsonl(events_path):
             if ev.get("event") == "memory.task_capsules.compacted":
                 for ts in ev.get("compacted_timestamps", []):
@@ -340,7 +340,7 @@ class MemoryCompactor:
         # Read existing nodes ONCE — snapshot shared across all parallel batches (read-only)
         existing_nodes = [n.to_dict() for n in self.repository.get_nodes()]
         existing_node_info = [{"id": n["id"], "type": n["type"], "summary": n["summary"]} for n in existing_nodes]
-        existing_node_ids: Set[str] = {n["id"] for n in existing_nodes}
+        existing_node_ids: set[str] = {n["id"] for n in existing_nodes}
 
         batches = [uncompacted[i:i + batch_size] for i in range(0, len(uncompacted), batch_size)]
         total_batches = len(batches)
@@ -348,7 +348,7 @@ class MemoryCompactor:
 
         # --- Parallel: LLM calls + 3-critic votes across all batches ---
         scheduler = HardwareScheduler(mode=mode)
-        results: List[Dict[str, Any]] = scheduler.execute_parallel(self._process_single_batch, batch_args)
+        results: list[dict[str, Any]] = scheduler.execute_parallel(self._process_single_batch, batch_args)
         results.sort(key=lambda r: r.get("batch_num", -1))
 
         # --- Sequential: EvolutionGate (needs incremental dedup state) ---
@@ -366,10 +366,10 @@ class MemoryCompactor:
             rel_capsules = "agent_context/task_capsules.jsonl"
 
         # Buffer all writes — worktree isolation: no file I/O until all batches are processed
-        nodes_buffer: List[Dict[str, Any]] = []
-        edges_buffer: List[Dict[str, Any]] = []
-        events_buffer: List[Dict[str, Any]] = []
-        new_node_ids: Set[str] = set()
+        nodes_buffer: list[dict[str, Any]] = []
+        edges_buffer: list[dict[str, Any]] = []
+        events_buffer: list[dict[str, Any]] = []
+        new_node_ids: set[str] = set()
 
         for result in results:
             batch_num = result.get("batch_num", "?")
@@ -402,7 +402,7 @@ class MemoryCompactor:
                 evidence = node.get("evidence", [])
 
                 cleaned_evidence = [fp for fp in evidence if (self.config.root_dir / fp).exists()]
-                seen: Set[str] = set()
+                seen: set[str] = set()
                 cleaned_evidence = [fp for fp in cleaned_evidence if not (fp in seen or seen.add(fp))]
                 if rel_capsules not in cleaned_evidence:
                     cleaned_evidence.append(rel_capsules)
@@ -530,7 +530,7 @@ class MemoryCompactor:
 
         return 0
 
-    def compress_graph(self, provider: Optional[str] = None, model: Optional[str] = None, dry_run: bool = False) -> int:
+    def compress_graph(self, provider: str | None = None, model: str | None = None, dry_run: bool = False) -> int:
         nodes_path = self.config.memory_dir / "nodes.jsonl"
         edges_path = self.config.memory_dir / "edges.jsonl"
         if not self.storage.exists(nodes_path):
@@ -604,7 +604,7 @@ class MemoryCompactor:
             logger.info(line)
 
         # Pre-compute existing edge set for dedup
-        existing_edge_keys: Set[tuple] = {
+        existing_edge_keys: set[tuple] = {
             (e.get("source"), e.get("target"), e.get("type")) for e in existing_edges
         }
 
@@ -639,7 +639,7 @@ class MemoryCompactor:
                 "status": "accepted" if vote.get("verdict") == "approve" else "rejected",
             })
 
-        new_node_ids: Set[str] = set()
+        new_node_ids: set[str] = set()
         node_append_count = 0
         edge_append_count = 0
 
@@ -649,7 +649,7 @@ class MemoryCompactor:
             # Clean evidence: keep only paths that exist on disk
             evidence = node.get("evidence", [])
             cleaned_evidence = [fp for fp in evidence if (self.config.root_dir / fp).exists()]
-            seen: Set[str] = set()
+            seen: set[str] = set()
             cleaned_evidence = [fp for fp in cleaned_evidence if not (fp in seen or seen.add(fp))]
             if not cleaned_evidence:
                 cleaned_evidence = [rel_capsules]

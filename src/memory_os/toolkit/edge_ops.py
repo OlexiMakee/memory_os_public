@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 from memory_os.core.patch import RelationPatchStore
 from memory_os.core.registry import RelationContractRegistry
 from memory_os.core.repository import MemoryRepository
 
-EdgeKey = Tuple[str, str, str]
+EdgeKey = tuple[str, str, str]
 DEFAULT_RELATION = "depends_on"
 
 
@@ -21,11 +22,11 @@ class EdgeOpError(ValueError):
 @dataclass
 class EdgeOpResult:
     run_id: str
-    keys: List[EdgeKey] = field(default_factory=list)
-    patch_id: Optional[str] = None
+    keys: list[EdgeKey] = field(default_factory=list)
+    patch_id: str | None = None
     dry_run: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id,
             "patch_id": self.patch_id,
@@ -35,7 +36,7 @@ class EdgeOpResult:
         }
 
 
-def parse_relation_spec(spec: str, registry: Optional[RelationContractRegistry] = None) -> Tuple[str, str]:
+def parse_relation_spec(spec: str, registry: RelationContractRegistry | None = None) -> tuple[str, str]:
     """`<id>[:<type>]` -> (id, type).
 
     Node ids may contain ':' themselves, so the suffix counts as a type only
@@ -49,11 +50,11 @@ def parse_relation_spec(spec: str, registry: Optional[RelationContractRegistry] 
     return spec, DEFAULT_RELATION
 
 
-def _node_ids(repo: MemoryRepository) -> Set[str]:
+def _node_ids(repo: MemoryRepository) -> set[str]:
     return {n.id for n in repo.get_nodes()}
 
 
-def _protocol_for(edge_types: Sequence[str], protocol_level: Optional[int], repo: MemoryRepository) -> int:
+def _protocol_for(edge_types: Sequence[str], protocol_level: int | None, repo: MemoryRepository) -> int:
     if protocol_level is not None:
         return protocol_level
     return max(repo._edge_protocols(t, None)[0] for t in edge_types)
@@ -61,8 +62,8 @@ def _protocol_for(edge_types: Sequence[str], protocol_level: Optional[int], repo
 
 def add_edges(
     repo: MemoryRepository,
-    edges: Sequence[Dict[str, Any]],
-    protocol_level: Optional[int] = None,
+    edges: Sequence[dict[str, Any]],
+    protocol_level: int | None = None,
     extra_node_ids: Sequence[str] = (),
     dry_run: bool = False,
 ) -> EdgeOpResult:
@@ -70,7 +71,7 @@ def add_edges(
     registry = RelationContractRegistry()
     known = _node_ids(repo) | set(extra_node_ids)
     run_id = f"edge-add-{uuid.uuid4().hex[:12]}"
-    rows: Dict[EdgeKey, Dict[str, Any]] = {}
+    rows: dict[EdgeKey, dict[str, Any]] = {}
     for raw in edges:
         source, target, edge_type = raw["source"], raw["target"], raw.get("type") or DEFAULT_RELATION
         if source == target:
@@ -113,8 +114,8 @@ def _check_protocol(registry: RelationContractRegistry, edge_types: Sequence[str
             raise EdgeOpError(f"relation '{edge_type}' needs --protocol >= {needed} (got {level})")
 
 
-def _run_edge_keys(repo: MemoryRepository, run_id: str) -> Set[EdgeKey]:
-    keys: Set[EdgeKey] = set()
+def _run_edge_keys(repo: MemoryRepository, run_id: str) -> set[EdgeKey]:
+    keys: set[EdgeKey] = set()
     for row in repo.storage.iter_jsonl(repo._get_patches_path(), contains=run_id):
         payload = row.get("payload") or {}
         if row.get("operation") == "upsert_edges" and payload.get("run_id") == run_id:
@@ -124,9 +125,9 @@ def _run_edge_keys(repo: MemoryRepository, run_id: str) -> Set[EdgeKey]:
 
 def remove_edges(
     repo: MemoryRepository,
-    key: Optional[EdgeKey] = None,
-    reason: Optional[str] = None,
-    run_id: Optional[str] = None,
+    key: EdgeKey | None = None,
+    reason: str | None = None,
+    run_id: str | None = None,
     dry_run: bool = False,
 ) -> EdgeOpResult:
     """Remove edges matching ALL given selectors, as one patch with a per-key rollback diff."""
@@ -136,7 +137,7 @@ def remove_edges(
     if run_id and not run_keys:
         raise EdgeOpError(f"no edge batch recorded for run id '{run_id}'")
 
-    matched: Set[EdgeKey] = set()
+    matched: set[EdgeKey] = set()
     for edge in repo.storage.load_jsonl(repo._get_edges_path()):
         edge_key = (edge.get("source"), edge.get("target"), edge.get("type"))
         if key is not None and edge_key != key:

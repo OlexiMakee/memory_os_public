@@ -1,7 +1,6 @@
 import json
 import os
 from importlib.util import find_spec
-from typing import Dict, List
 
 from memory_os.core.budget import BudgetManager
 from memory_os.core.config import MemoryOSConfig
@@ -15,7 +14,7 @@ def _adapter_installed(module_name: str) -> bool:
         return False
 
 
-PROVIDER_REGISTRY: Dict[str, Dict] = {
+PROVIDER_REGISTRY: dict[str, dict] = {
     "ollama": {
         "adapter_installed": _adapter_installed("ollama"),
         "env_key": None,
@@ -193,7 +192,7 @@ class RoutingPolicy:
         self.data_dir = config.root_dir / "data"
         self.task_budget_file = self.data_dir / "budget_by_task.json"
 
-    def route(self, task: str, format: str = "json") -> Dict:
+    def route(self, task: str, format: str = "json") -> dict:
         del format
         task_type = self._task_type_for(task)
         decision = self.router.route(task_type)
@@ -205,7 +204,7 @@ class RoutingPolicy:
             "reason": decision.reason,
         }
 
-    def budget_status(self) -> Dict:
+    def budget_status(self) -> dict:
         tokens_used = int(self.budget._state.get("tokens_used", 0))
         daily_budget = int(self.budget.daily_budget)
         return {
@@ -237,7 +236,7 @@ class RoutingPolicy:
 
         self._save_task_budget(task_budget)
 
-    def list_providers(self) -> List[Dict]:
+    def list_providers(self) -> list[dict]:
         providers = []
         for name, metadata in PROVIDER_REGISTRY.items():
             env_key = metadata.get("env_key")
@@ -250,7 +249,7 @@ class RoutingPolicy:
             )
         return providers
 
-    def test_provider(self, name: str) -> Dict:
+    def test_provider(self, name: str) -> dict:
         metadata = PROVIDER_REGISTRY.get(name)
         if metadata is None:
             return {"name": name, "ok": False, "detail": "unknown provider"}
@@ -271,18 +270,18 @@ class RoutingPolicy:
                 return task_type
         return "agentic_reasoning"
 
-    def _load_task_budget(self) -> Dict[str, int]:
+    def _load_task_budget(self) -> dict[str, int]:
         if not self.task_budget_file.exists():
             return {}
         try:
-            with open(self.task_budget_file, "r", encoding="utf-8") as f:
+            with open(self.task_budget_file, encoding="utf-8") as f:
                 data = json.load(f)
         except Exception:
             return {}
         if not isinstance(data, dict):
             return {}
 
-        task_budget: Dict[str, int] = {}
+        task_budget: dict[str, int] = {}
         for task_id, tokens in data.items():
             try:
                 task_budget[str(task_id)] = int(tokens)
@@ -290,7 +289,7 @@ class RoutingPolicy:
                 continue
         return task_budget
 
-    def _save_task_budget(self, task_budget: Dict[str, int]) -> None:
+    def _save_task_budget(self, task_budget: dict[str, int]) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         with open(self.task_budget_file, "w", encoding="utf-8") as f:
             json.dump(task_budget, f)

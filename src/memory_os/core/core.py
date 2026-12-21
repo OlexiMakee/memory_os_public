@@ -1,14 +1,14 @@
 import sqlite3
 import time
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import Any
 
 from memory_os.core.interfaces import IMemoryOSConfig
 
 class MemoryOS:
     """Core orchestrator for Memory OS. Handles DB initialization and connection management."""
 
-    def __init__(self, config: Optional[IMemoryOSConfig] = None, db_path: Optional[str] = None):
+    def __init__(self, config: IMemoryOSConfig | None = None, db_path: str | None = None):
         explicit_config = config is not None
         if config is None:
             # We delay import to avoid circular dependencies
@@ -215,8 +215,8 @@ class MemoryOS:
             conn.close()
 
     def add_or_update_memory(self, memory_id: str, mem_type: str, content: str, 
-                             summary: Optional[str] = None, importance: float = 0.0, 
-                             timestamp: Optional[int] = None) -> None:
+                             summary: str | None = None, importance: float = 0.0, 
+                             timestamp: int | None = None) -> None:
         """Add a memory or update it if it exists by id."""
         if timestamp is None:
             timestamp = int(time.time())
@@ -236,7 +236,7 @@ class MemoryOS:
         finally:
             conn.close()
 
-    def get_memories(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def get_memories(self, limit: int = 50) -> list[dict[str, Any]]:
         """Retrieve memories sorted by importance and timestamp descending."""
         conn = self.get_connection()
         try:
@@ -246,7 +246,7 @@ class MemoryOS:
         finally:
             conn.close()
 
-    def search_memories(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
+    def search_memories(self, query: str, limit: int = 20) -> list[dict[str, Any]]:
         """Full-text search across memories using FTS5."""
         conn = self.get_connection()
         try:
@@ -264,7 +264,7 @@ class MemoryOS:
         finally:
             conn.close()
 
-    def search_graph_nodes(self, query: str, limit: int = 100) -> List[Dict[str, Any]]:
+    def search_graph_nodes(self, query: str, limit: int = 100) -> list[dict[str, Any]]:
         """Full-text search across graph_nodes using FTS5."""
         conn = self.get_connection()
         try:
@@ -304,7 +304,7 @@ class MemoryOS:
         finally:
             conn.close()
 
-    def insert_graph_node(self, node_id: str, node_type: str, summary: str, status: Optional[str] = None, freshness: Optional[str] = None, trust: Optional[str] = None, tags: Optional[str] = None) -> None:
+    def insert_graph_node(self, node_id: str, node_type: str, summary: str, status: str | None = None, freshness: str | None = None, trust: str | None = None, tags: str | None = None) -> None:
         """Insert or update a node in the graph index."""
         conn = self.get_connection()
         try:
@@ -353,7 +353,7 @@ class MemoryOS:
         finally:
             conn.close()
 
-    def get_graph_node_summaries(self, node_ids: Optional[List[str]] = None) -> Dict[str, str]:
+    def get_graph_node_summaries(self, node_ids: list[str] | None = None) -> dict[str, str]:
         """Return {node_id: summary} for the given ids, or every indexed node if node_ids is None."""
         conn = self.get_connection()
         try:
@@ -392,7 +392,7 @@ class MemoryOS:
             edge_type=edge.type
         )
 
-    def log_node_access(self, node_ids: List[str]) -> None:
+    def log_node_access(self, node_ids: list[str]) -> None:
         """Increment access_count and update last_accessed for the given nodes."""
         if not node_ids:
             return

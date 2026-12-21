@@ -2,7 +2,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.file_policy import unique_existing_files
@@ -82,13 +82,13 @@ class SecurityScanner:
     def __init__(self, config: MemoryOSConfig):
         self.config = config
 
-    def scan(self, profile: str = "default") -> Dict[str, Any]:
+    def scan(self, profile: str = "default") -> dict[str, Any]:
         """Scan local-first stores for secret leakage and prompt-injection markers."""
         if profile not in self.VALID_PROFILES:
             raise ValueError(f"unsupported security scan profile: {profile}")
 
-        scanned_files: List[str] = []
-        findings: List[Dict[str, Any]] = []
+        scanned_files: list[str] = []
+        findings: list[dict[str, Any]] = []
 
         files_to_scan = self._collect_files(profile=profile)
 
@@ -104,7 +104,7 @@ class SecurityScanner:
             scanned_files.append(rel_path)
 
             try:
-                with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                with open(file_path, encoding="utf-8", errors="ignore") as f:
                     for line_idx, line in enumerate(f, 1):
                         line_findings = self._scan_line(line, rel_path, line_idx)
                         findings.extend(line_findings)
@@ -133,8 +133,8 @@ class SecurityScanner:
             "injection_marker_count": injection_marker_count
         }
 
-    def _collect_files(self, profile: str = "default") -> List[Path]:
-        files: List[Path] = []
+    def _collect_files(self, profile: str = "default") -> list[Path]:
+        files: list[Path] = []
         root = self.config.root_dir
 
         def add_default() -> None:
@@ -197,8 +197,8 @@ class SecurityScanner:
 
         return unique_existing_files(files)
 
-    def _scan_line(self, line: str, file_rel_path: str, line_num: int) -> List[Dict[str, Any]]:
-        findings: List[Dict[str, Any]] = []
+    def _scan_line(self, line: str, file_rel_path: str, line_num: int) -> list[dict[str, Any]]:
+        findings: list[dict[str, Any]] = []
 
         is_json = False
         obj = None
@@ -269,7 +269,7 @@ class SecurityScanner:
 
         return findings
 
-    def _find_env_file_in_paths(self, obj: Any) -> Optional[str]:
+    def _find_env_file_in_paths(self, obj: Any) -> str | None:
         if isinstance(obj, dict):
             for k, v in obj.items():
                 k_lower = k.lower()
@@ -291,7 +291,7 @@ class SecurityScanner:
                     return res
         return None
 
-    def _extract_free_texts(self, obj: Any) -> List[str]:
+    def _extract_free_texts(self, obj: Any) -> list[str]:
         strings = []
         if isinstance(obj, dict):
             for k, v in obj.items():
@@ -308,14 +308,14 @@ class SecurityScanner:
             strings.append(obj)
         return strings
 
-    def _check_prompt_injection(self, text: str) -> Optional[str]:
+    def _check_prompt_injection(self, text: str) -> str | None:
         text_lower = text.lower()
         for phrase in PROMPT_INJECTION_PHRASES:
             if phrase in text_lower:
                 return phrase
         return None
 
-    def _scan_raw_line_for_secrets(self, line: str) -> List[Dict[str, Any]]:
+    def _scan_raw_line_for_secrets(self, line: str) -> list[dict[str, Any]]:
         findings = []
 
         # 1. Private key blocks
@@ -416,11 +416,11 @@ class SecurityScanner:
         return redacted.strip()
 
 
-def to_sarif(scan_result: Dict[str, Any], tool_version: str = "0.2.0") -> Dict[str, Any]:
+def to_sarif(scan_result: dict[str, Any], tool_version: str = "0.2.0") -> dict[str, Any]:
     """Convert a SecurityScanner.scan() result dict into a SARIF 2.1.0 report."""
     findings = scan_result.get("findings", []) or []
-    rules_by_id: Dict[str, Dict[str, Any]] = {}
-    results: List[Dict[str, Any]] = []
+    rules_by_id: dict[str, dict[str, Any]] = {}
+    results: list[dict[str, Any]] = []
 
     for finding in findings:
         category = str(finding.get("category", "security"))

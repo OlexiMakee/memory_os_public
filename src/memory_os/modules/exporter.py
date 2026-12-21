@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from typing import List, Optional
 from memory_os.core.logger import get_logger
 from memory_os.core.safe_id import validate_safe_node_id
 
@@ -30,9 +29,9 @@ class PolyglotExporter:
         node_id: str, 
         node_type: str, 
         summary: str, 
-        evidence: List[str],
+        evidence: list[str],
         status: str,
-        globs: Optional[List[str]] = None
+        globs: list[str] | None = None
     ):
         """Dispatches node data to all supported agent tool formats."""
         if status != "verified":
@@ -55,7 +54,7 @@ class PolyglotExporter:
         self._export_to_antigravity(node_id, summary, evidence)
         self._export_to_claude(node_id, node_type, summary, evidence)
 
-    def _export_to_cursor(self, node_id: str, summary: str, globs: Optional[List[str]]):
+    def _export_to_cursor(self, node_id: str, summary: str, globs: list[str] | None):
         """Export to .cursor/rules/*.mdc format."""
         try:
             cursor_dir = self.root_dir / ".cursor" / "rules"
@@ -83,7 +82,7 @@ class PolyglotExporter:
         except Exception as exc:
             logger.error(f"Failed to export Cursor rule for {node_id}: {exc}")
 
-    def _export_to_antigravity(self, node_id: str, summary: str, evidence: List[str]):
+    def _export_to_antigravity(self, node_id: str, summary: str, evidence: list[str]):
         """Export to agent_context/knowledge/ format for Antigravity."""
         try:
             ki_dir = self.root_dir / "agent_context" / "knowledge" / node_id
@@ -122,7 +121,7 @@ class PolyglotExporter:
         except Exception as exc:
             logger.error(f"Failed to export Antigravity KI for {node_id}: {exc}")
 
-    def _export_to_claude(self, node_id: str, node_type: str, summary: str, evidence: List[str]):
+    def _export_to_claude(self, node_id: str, node_type: str, summary: str, evidence: list[str]):
         """Export to .claude/skills/ format."""
         try:
             claude_dir = self.root_dir / ".claude" / "skills"

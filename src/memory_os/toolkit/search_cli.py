@@ -4,7 +4,7 @@ import os
 import json
 import argparse
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 MEMORY_DIR = ROOT / "memory"
@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 
 from memory_os import MemoryOSConfig, MemorySearcher
 
-def search_memory(query: str, depth: int = 1) -> List[Dict[str, Any]]:
+def search_memory(query: str, depth: int = 1) -> list[dict[str, Any]]:
     config = MemoryOSConfig()
     config.root_dir = ROOT
     config.data["memory_dir"] = str(MEMORY_DIR)

@@ -1,7 +1,6 @@
 import logging
 import subprocess
 from pathlib import Path
-from typing import Optional
 from memory_os.core.config import MemoryOSConfig
 
 logger = logging.getLogger(__name__)

@@ -14,14 +14,14 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TextIO, Tuple
+from typing import Any, TextIO
 
 
-AllowedTool = Tuple[str, bool]
-DeniedTool = Tuple[str, str]
+AllowedTool = tuple[str, bool]
+DeniedTool = tuple[str, str]
 
 
-_ALLOWED_TOOLS: Tuple[AllowedTool, ...] = (
+_ALLOWED_TOOLS: tuple[AllowedTool, ...] = (
     ("search_memory", False),
     ("build_context_pack", False),
     ("read_approved_evidence", False),
@@ -31,7 +31,7 @@ _ALLOWED_TOOLS: Tuple[AllowedTool, ...] = (
     ("propose_memory_update", True),
 )
 
-_DENIED_TOOLS: Tuple[DeniedTool, ...] = (
+_DENIED_TOOLS: tuple[DeniedTool, ...] = (
     ("arbitrary_shell", "arbitrary command execution is outside the MCP default capability boundary"),
     ("arbitrary_filesystem_read", "filesystem access must be scoped to approved Memory OS capabilities"),
     ("destructive_graph_write", "destructive memory graph mutations require explicit human-governed workflows"),
@@ -40,7 +40,7 @@ _DENIED_TOOLS: Tuple[DeniedTool, ...] = (
     ("network_fetch", "network access is not part of the default local-first MCP surface"),
 )
 
-_TOOL_SCHEMAS: Dict[str, Dict[str, Any]] = {
+_TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     "search_memory": {
         "description": "Search verified and draft Memory OS graph nodes by query string.",
         "inputSchema": {
@@ -111,20 +111,20 @@ def is_available() -> bool:
     return True
 
 
-def manifest() -> Dict[str, Any]:
+def manifest() -> dict[str, Any]:
     """Return the declared MCP capability manifest without side effects."""
-    allowed: List[Dict[str, Any]] = [
+    allowed: list[dict[str, Any]] = [
         {"tool": tool, "requires_approval": requires_approval}
         for tool, requires_approval in _ALLOWED_TOOLS
     ]
-    denied: List[Dict[str, Any]] = [
+    denied: list[dict[str, Any]] = [
         {"tool": tool, "reason": reason}
         for tool, reason in _DENIED_TOOLS
     ]
     return {"allowed": allowed, "denied": denied}
 
 
-def authorize_tool_call(tool_name: str, approved: bool = False) -> Dict[str, Any]:
+def authorize_tool_call(tool_name: str, approved: bool = False) -> dict[str, Any]:
     """Enforce the declared MCP tool policy for a single tool call."""
     denied_tools = {tool for tool, _reason in _DENIED_TOOLS}
     if tool_name in denied_tools:
@@ -140,7 +140,7 @@ def authorize_tool_call(tool_name: str, approved: bool = False) -> Dict[str, Any
     return {"ok": True}
 
 
-def audit() -> Dict[str, Any]:
+def audit() -> dict[str, Any]:
     """Return an instant, local audit of the declared MCP capability layer."""
     current_manifest = manifest()
     return {
@@ -154,9 +154,9 @@ def audit() -> Dict[str, Any]:
 
 def dispatch_tool(
     tool_name: str,
-    arguments: Optional[Dict[str, Any]] = None,
-    root_dir: Optional[Path] = None,
-) -> Dict[str, Any]:
+    arguments: dict[str, Any] | None = None,
+    root_dir: Path | None = None,
+) -> dict[str, Any]:
     """Execute an authorized MCP tool call against the local Memory OS workspace."""
     args = dict(arguments or {})
     approved = bool(args.get("approved", False))
@@ -237,9 +237,9 @@ def dispatch_tool(
 
 
 def handle_jsonrpc_message(
-    message: Dict[str, Any],
-    root_dir: Optional[Path] = None,
-) -> Optional[Dict[str, Any]]:
+    message: dict[str, Any],
+    root_dir: Path | None = None,
+) -> dict[str, Any] | None:
     """Process a single MCP JSON-RPC 2.0 request and return a response dict (or None for notifications)."""
     method = message.get("method", "")
     msg_id = message.get("id")
@@ -297,10 +297,10 @@ def handle_jsonrpc_message(
 
 def serve(
     dry_run: bool = True,
-    in_stream: Optional[TextIO] = None,
-    out_stream: Optional[TextIO] = None,
-    root_dir: Optional[Path] = None,
-) -> Dict[str, Any]:
+    in_stream: TextIO | None = None,
+    out_stream: TextIO | None = None,
+    root_dir: Path | None = None,
+) -> dict[str, Any]:
     """Run the MCP stdio JSON-RPC server or return the dry-run manifest."""
     if dry_run:
         return {

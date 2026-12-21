@@ -14,7 +14,6 @@ import re
 import hashlib
 from ipaddress import ip_address, ip_network
 from pathlib import Path
-from typing import Optional
 from urllib.parse import urlparse
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -84,7 +83,7 @@ def confine_to_root(path_str: str, root: Path) -> Path:
     return resolved
 
 
-def validate_outbound_base_url(base_url: Optional[str], label: str = "base_url") -> None:
+def validate_outbound_base_url(base_url: str | None, label: str = "base_url") -> None:
     """Raise ValueError for a caller-supplied LLM endpoint that targets the
     cloud metadata range, the classic cloud-SSRF target (e.g. a configured
     base_url pointed at 169.254.169.254 instead of the intended local/LAN

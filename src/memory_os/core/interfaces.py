@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import List, Dict, Any, Iterator, Optional
+from typing import Any
+from collections.abc import Iterator
 
 class IMemoryOSConfig(ABC):
     """Interface for Memory OS configurations."""
@@ -32,7 +33,7 @@ class IMemoryOSConfig(ABC):
 
     @property
     @abstractmethod
-    def workflows(self) -> List[str]:
+    def workflows(self) -> list[str]:
         pass
 
     @property
@@ -76,30 +77,30 @@ class IMemoryStorage(ABC):
     """Interface for Memory OS JSONL and JSON storage, separating disk I/O."""
 
     @abstractmethod
-    def load_jsonl(self, filepath: Path) -> List[Dict[str, Any]]:
+    def load_jsonl(self, filepath: Path) -> list[dict[str, Any]]:
         pass
 
     @abstractmethod
-    def save_jsonl(self, filepath: Path, items: List[Dict[str, Any]]) -> None:
+    def save_jsonl(self, filepath: Path, items: list[dict[str, Any]]) -> None:
         pass
 
     @abstractmethod
-    def append_jsonl(self, filepath: Path, item: Dict[str, Any]) -> None:
+    def append_jsonl(self, filepath: Path, item: dict[str, Any]) -> None:
         pass
 
-    def iter_jsonl(self, filepath: Path, contains: str = "") -> Iterator[Dict[str, Any]]:
+    def iter_jsonl(self, filepath: Path, contains: str = "") -> Iterator[dict[str, Any]]:
         yield from self.load_jsonl(filepath)
 
     @abstractmethod
-    def load_json(self, filepath: Path) -> Dict[str, Any]:
+    def load_json(self, filepath: Path) -> dict[str, Any]:
         pass
 
     @abstractmethod
-    def save_json(self, filepath: Path, item: Dict[str, Any]) -> None:
+    def save_json(self, filepath: Path, item: dict[str, Any]) -> None:
         pass
 
     @abstractmethod
-    def read_lines(self, filepath: Path) -> List[str]:
+    def read_lines(self, filepath: Path) -> list[str]:
         pass
 
     @abstractmethod
@@ -119,11 +120,11 @@ class ILlmProviderService(ABC):
         self,
         user_message: str,
         system_prompt: str,
-        provider: Optional[str] = None,
-        model: Optional[str] = None,
-        response_schema: Optional[Dict[str, Any]] = None,
-        lora_role: Optional[str] = None,
-        max_tokens: Optional[int] = None,
+        provider: str | None = None,
+        model: str | None = None,
+        response_schema: dict[str, Any] | None = None,
+        lora_role: str | None = None,
+        max_tokens: int | None = None,
     ) -> str:
         """response_schema is a best-effort constraint: honored by backends
         that support structured output at the API level (currently: local
@@ -141,17 +142,17 @@ class IHardwareScheduler(ABC):
     """Interface for managing hardware resources (e.g. CPU multiprocessing, memory caching) in Memory OS."""
 
     @abstractmethod
-    def execute_parallel(self, func: Any, items: List[Any], max_workers: Optional[int] = None) -> List[Any]:
+    def execute_parallel(self, func: Any, items: list[Any], max_workers: int | None = None) -> list[Any]:
         """Execute a function in parallel across a list of items."""
         pass
 
     @abstractmethod
-    def cache_get(self, key: str) -> Optional[Any]:
+    def cache_get(self, key: str) -> Any | None:
         """Retrieve an item from the fast memory cache."""
         pass
 
     @abstractmethod
-    def cache_set(self, key: str, value: Any, ttl_seconds: Optional[int] = None) -> None:
+    def cache_set(self, key: str, value: Any, ttl_seconds: int | None = None) -> None:
         """Store an item in the fast memory cache."""
         pass
 

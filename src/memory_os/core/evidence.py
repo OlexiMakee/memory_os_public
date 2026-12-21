@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.safe_id import validate_safe_id
@@ -25,7 +26,7 @@ TRUNCATION_NOTE = "\n...[truncated, bounded evidence output]"
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _bound_and_redact(text: str) -> str:
@@ -46,13 +47,13 @@ class EvidenceStore:
         validate_safe_id(task_id, "task_id")
         return self.evidence_dir / task_id / "bundle.json"
 
-    def load(self, task_id: str) -> Dict[str, Any]:
+    def load(self, task_id: str) -> dict[str, Any]:
         path = self.bundle_path(task_id)
         if not path.exists():
             raise FileNotFoundError(f"No evidence bundle for task '{task_id}'. Run 'memory_os evidence init --task {task_id}' first.")
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def _save(self, bundle: Dict[str, Any]) -> None:
+    def _save(self, bundle: dict[str, Any]) -> None:
         path = self.bundle_path(bundle["task_id"])
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -66,7 +67,7 @@ class EvidenceStore:
         except OSError:
             pass
 
-    def init(self, task_id: str, risk_class: Optional[str] = None, force: bool = False, dry_run: bool = False) -> Dict[str, Any]:
+    def init(self, task_id: str, risk_class: str | None = None, force: bool = False, dry_run: bool = False) -> dict[str, Any]:
         path = self.bundle_path(task_id)
         if path.exists() and not force:
             raise FileExistsError(f"Evidence bundle already exists for task '{task_id}' (use --force to overwrite)")
@@ -85,7 +86,7 @@ class EvidenceStore:
             self._save(bundle)
         return bundle
 
-    def changed_files(self) -> List[str]:
+    def changed_files(self) -> list[str]:
         try:
             result = subprocess.run(
                 ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
@@ -115,7 +116,7 @@ class EvidenceStore:
             files.append(path)
         return sorted(set(files))
 
-    def add_command(self, task_id: str, command: Sequence[str], dry_run: bool = False) -> Dict[str, Any]:
+    def add_command(self, task_id: str, command: Sequence[str], dry_run: bool = False) -> dict[str, Any]:
         bundle = self.load(task_id)
         command_str = " ".join(command)
         try:
@@ -150,11 +151,11 @@ class EvidenceStore:
     def summarize(
         self,
         task_id: str,
-        manual_checks: Optional[List[str]] = None,
-        known_gaps: Optional[List[str]] = None,
-        reviewer_notes: Optional[List[str]] = None,
+        manual_checks: list[str] | None = None,
+        known_gaps: list[str] | None = None,
+        reviewer_notes: list[str] | None = None,
         dry_run: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         bundle = self.load(task_id)
         for key, new_items in (
             ("manual_checks", manual_checks),
@@ -179,7 +180,7 @@ class EvidenceStore:
         }
         return bundle
 
-    def verify(self, task_id: str) -> Dict[str, Any]:
+    def verify(self, task_id: str) -> dict[str, Any]:
         bundle = self.load(task_id)
         commands = bundle["commands"]
         failed = [c for c in commands if c["exit_code"] != 0]
@@ -198,8 +199,8 @@ class EvidenceStore:
         }
 
 
-def bundle_to_markdown(bundle: Dict[str, Any]) -> str:
-    def bullets(items: List[str]) -> List[str]:
+def bundle_to_markdown(bundle: dict[str, Any]) -> str:
+    def bullets(items: list[str]) -> list[str]:
         return [f"- {item}" for item in items] if items else ["- (none)"]
 
     summary = bundle.get("summary", {})

@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.core import MemoryOS
@@ -15,7 +15,7 @@ LLM_KEY_ENV_VARS = ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPE
 MAX_EVAL_FILE_BYTES = 10 * 1024 * 1024
 
 
-def _check_expected_args(expected: Dict[str, Any], actual: Dict[str, Any]) -> bool:
+def _check_expected_args(expected: dict[str, Any], actual: dict[str, Any]) -> bool:
     """
     Check that actual args satisfy expected_args spec.
 
@@ -40,7 +40,7 @@ class EvalRunner:
     def __init__(self, config: MemoryOSConfig):
         self.config = config
 
-    def list_suites(self) -> List[Dict[str, Any]]:
+    def list_suites(self) -> list[dict[str, Any]]:
         suites = []
         if not EVALS_DIR.exists():
             return suites
@@ -65,7 +65,7 @@ class EvalRunner:
             })
         return suites
 
-    def run(self, suite_name: str) -> Dict[str, Any]:
+    def run(self, suite_name: str) -> dict[str, Any]:
         suite_dir = EVALS_DIR / suite_name
         if not self._is_under_evals_dir(suite_dir) or not suite_dir.is_dir():
             return self._error_result(suite_name, "", 1.0, f"suite not found: {suite_name}")
@@ -142,7 +142,7 @@ class EvalRunner:
 
         return self._error_result(suite_name, kind, pass_threshold, f"unsupported suite kind: {kind}")
 
-    def compare(self, baseline: Dict[str, Any], candidate: Dict[str, Any]) -> Dict[str, Any]:
+    def compare(self, baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
         baseline_cases = {
             case.get("id"): bool(case.get("passed"))
             for case in baseline.get("cases", [])
@@ -180,8 +180,8 @@ class EvalRunner:
         suite_name: str,
         kind: str,
         pass_threshold: float,
-        cases: List[Dict[str, Any]],
-    ) -> Dict[str, Any]:
+        cases: list[dict[str, Any]],
+    ) -> dict[str, Any]:
         searcher = MemorySearcher(
             self.config,
             repository=MemoryRepository(FileSystemMemoryStorage(), self.config, indexer=MemoryOS(self.config)),
@@ -261,9 +261,9 @@ class EvalRunner:
             "ok": pass_rate >= pass_threshold,
         }
 
-    def _retrieval_expected_substrings(self, case: Dict[str, Any]) -> List[str]:
+    def _retrieval_expected_substrings(self, case: dict[str, Any]) -> list[str]:
         expected_any = case.get("expected_any")
-        expected: List[str] = []
+        expected: list[str] = []
         if isinstance(expected_any, list):
             expected.extend(str(item).strip().lower() for item in expected_any if str(item).strip())
         legacy = str(case.get("expected_node_id_substring", "")).strip().lower()
@@ -272,7 +272,7 @@ class EvalRunner:
         return list(dict.fromkeys(expected))
 
     @staticmethod
-    def _retrieval_result_matches(result: Dict[str, Any], expected: List[str]) -> bool:
+    def _retrieval_result_matches(result: dict[str, Any], expected: list[str]) -> bool:
         if not expected:
             return False
         text = " ".join([
@@ -283,7 +283,7 @@ class EvalRunner:
 
     @staticmethod
     def _retrieval_case_detail(
-        expected: List[str],
+        expected: list[str],
         absent: str,
         positive_matched: bool,
         absent_matched: bool,
@@ -309,8 +309,8 @@ class EvalRunner:
         suite_name: str,
         kind: str,
         pass_threshold: float,
-        cases: List[Dict[str, Any]],
-    ) -> Dict[str, Any]:
+        cases: list[dict[str, Any]],
+    ) -> dict[str, Any]:
         """
         The eval gate the candidate-LoRA promote/reject loop depends on
         (see lora/registry.py AdapterRegistry.promote/reject): does the
@@ -336,8 +336,8 @@ class EvalRunner:
         suite_name: str,
         kind: str,
         pass_threshold: float,
-        cases: List[Dict[str, Any]],
-    ) -> Dict[str, Any]:
+        cases: list[dict[str, Any]],
+    ) -> dict[str, Any]:
         """
         Checks that LocalLLMResponder generates non-empty Ukrainian responses.
 
@@ -364,13 +364,13 @@ class EvalRunner:
         host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
         return _discover_ollama_model(host) is not None
 
-    def _load_suite_config(self, suite_dir: Path) -> Dict[str, Any]:
+    def _load_suite_config(self, suite_dir: Path) -> dict[str, Any]:
         path = suite_dir / "config.json"
         self._check_eval_file_size(path)
         with path.open("r", encoding="utf-8") as f:
             return json.load(f)
 
-    def _load_cases(self, suite_dir: Path) -> List[Dict[str, Any]]:
+    def _load_cases(self, suite_dir: Path) -> list[dict[str, Any]]:
         cases = []
         path = suite_dir / "cases.jsonl"
         self._check_eval_file_size(path)
@@ -405,7 +405,7 @@ class EvalRunner:
     def _has_llm_key(self) -> bool:
         return any(os.environ.get(name) for name in LLM_KEY_ENV_VARS)
 
-    def _pass_rate(self, cases: List[Dict[str, Any]]) -> float:
+    def _pass_rate(self, cases: list[dict[str, Any]]) -> float:
         if not cases:
             return 0.0
         passed = sum(1 for case in cases if case.get("passed"))
@@ -417,7 +417,7 @@ class EvalRunner:
         kind: str,
         pass_threshold: float,
         detail: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return {
             "suite": suite_name,
             "kind": kind,
