@@ -219,3 +219,14 @@ def test_search_matches_other_word_forms(tmp_path):
     results = MemorySearcher(config).search_memory("максимальні знижки", depth=0)
 
     assert [row["id"] for row in results] == ["fact:discount"]
+
+
+def test_equal_scores_keep_a_fixed_order(tmp_path):
+    config = _cfg(tmp_path)
+    ids = [f"fact:{letter}" for letter in "hgfedcba"]
+    _write_nodes(config.memory_dir / "nodes.jsonl", [_node(node_id, "rotate vault keys") for node_id in ids])
+    MemoryRepository(FileSystemMemoryStorage(), config).sync_sqlite()
+
+    results = MemorySearcher(config).search_memory("rotate vault keys", depth=0)
+
+    assert [row["id"] for row in results] == sorted(ids)

@@ -58,6 +58,7 @@ def register_system_parsers(subparsers: Any) -> None:
     daemon_parser = subparsers.add_parser("daemon", help=argparse.SUPPRESS)
     daemon_parser.add_argument("daemon_action", choices=["start", "stop", "status", "sync"])
     daemon_parser.add_argument("--log-file")
+    daemon_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     daemon_parser.set_defaults(func=cmd_daemon)
 
     monitor_parser = subparsers.add_parser("monitor", help=argparse.SUPPRESS)
@@ -134,12 +135,14 @@ def register_system_parsers(subparsers: Any) -> None:
     )
     git_commit_safe_parser.add_argument("files", nargs="+", help="Files to stage for this commit.")
     git_commit_safe_parser.add_argument("-m", "--message", required=True, help="Commit message.")
+    git_commit_safe_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     git_commit_safe_parser.set_defaults(func=cmd_git_commit_safe)
 
     check_updates_parser = subparsers.add_parser(
         "check-updates",
         help="Check the upstream URL for memory_os and read agent contribution rules."
     )
+    check_updates_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     check_updates_parser.set_defaults(func=cmd_check_updates)
 
     switch_space_parser = subparsers.add_parser(
@@ -147,6 +150,7 @@ def register_system_parsers(subparsers: Any) -> None:
         help="Switch the background daemon to a different memory space."
     )
     switch_space_parser.add_argument("target_space", help="Name of the space to switch to (e.g. default, user_persona)")
+    switch_space_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     switch_space_parser.set_defaults(func=cmd_switch_space)
 
     undo_parser = subparsers.add_parser(

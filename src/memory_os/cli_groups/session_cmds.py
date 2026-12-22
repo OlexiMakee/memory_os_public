@@ -68,7 +68,7 @@ def cmd_session(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     if action == "stamp":
         return _stamp(args, root)
     if action == "start":
-        print(STARTUP_CHECKLIST)
+        print(STARTUP_CHECKLIST, file=sys.stderr if args.format == "json" else sys.stdout)
     report = session_state.verify(root, require_update_since=getattr(args, "require_update_since", None),
                                   allow_unreachable=getattr(args, "allow_unreachable", False))
     _print_report(report, getattr(args, "format", "text"))

@@ -10,7 +10,6 @@ class BudgetManager:
         # Default budget if not specified
         self.daily_budget = self.config.data.get("budget", {}).get("max_daily_tokens", 50000)
         self.data_dir = config.root_dir / "data"
-        self.data_dir.mkdir(parents=True, exist_ok=True)
         self.state_file = self.data_dir / "budget_state.json"
         self._state = self._load_state()
 
@@ -42,6 +41,7 @@ class BudgetManager:
 
     def _save_state(self):
         try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
             with open(self.state_file, "w", encoding="utf-8") as f:
                 json.dump(self._state, f)
         except Exception as e:

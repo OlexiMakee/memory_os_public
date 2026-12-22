@@ -366,3 +366,17 @@ def test_pre_dispatch_context_hook_and_system_instruction(root, monkeypatch):
     evidence_data = json.loads(ev_path.read_text(encoding="utf-8"))
     assert evidence_data.get("system_instruction") == SYSTEM_INSTRUCTION
     assert "context_pack_built" in evidence_data
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_dispatch_plan_to_shell_without_a_command_is_a_failure(root, dry_run):
+    class ShellPlan:
+        task_id = None
+        agent = "shell"
+        agent_kind = "shell"
+        text = "run tests"
+
+    result = DispatcherEngine(root).dispatch_plan(ShellPlan(), dry_run=dry_run)
+
+    assert result.ok is False
+    assert "needs a command" in result.error

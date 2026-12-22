@@ -293,6 +293,12 @@ def cmd_triage(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     nodes = storage.load_jsonl(nodes_path)
     draft_nodes = [n for n in nodes if n["status"] == "draft"]
 
+    if args.json:
+        print(json.dumps([
+            {key: n.get(key) for key in ("id", "type", "summary", "tags", "evidence")} for n in draft_nodes
+        ], indent=2, ensure_ascii=False))
+        return 0
+
     if not draft_nodes:
         print("No draft nodes to triage.")
         return 0

@@ -52,6 +52,7 @@ def register_memory_parsers(subparsers: Any) -> None:
     )
     compact_parser.add_argument("--provider", help="Optional provider override (ollama, gemini, groq, openrouter, openai). Default: local Ollama first, then free cloud tiers.")
     compact_parser.add_argument("--model", help="Optional model override")
+    compact_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     compact_parser.set_defaults(func=cmd_compact)
 
     sync_parser = subparsers.add_parser(
@@ -68,6 +69,7 @@ def register_memory_parsers(subparsers: Any) -> None:
     compress_parser.add_argument("--provider", help="Optional provider override (ollama, gemini, groq, openrouter, openai). Default: local Ollama first, then free cloud tiers.")
     compress_parser.add_argument("--model", help="Optional model override")
     compress_parser.add_argument("--dry-run", action="store_true", help="Show what would be merged without writing.")
+    compress_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     compress_parser.set_defaults(func=cmd_compress)
 
     link_infer_parser = subparsers.add_parser(
@@ -132,12 +134,14 @@ def register_memory_parsers(subparsers: Any) -> None:
         action="store_true",
         help="Cascade: keep knowledge<->code-inventory (file:/function:/class:/module:) candidates that share no evidence file.",
     )
+    link_infer_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     link_infer_parser.set_defaults(func=cmd_link_infer)
 
     prune_parser = subparsers.add_parser(
         "prune",
         help="Archive stale and superseded memory nodes and edges.",
     )
+    prune_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     prune_parser.set_defaults(func=cmd_prune)
 
     transition_parser = subparsers.add_parser(
@@ -177,15 +181,18 @@ def register_memory_parsers(subparsers: Any) -> None:
 
     rag_parser = subparsers.add_parser("rag", help=argparse.SUPPRESS)
     rag_parser.add_argument("query")
+    rag_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     rag_parser.set_defaults(func=cmd_rag)
 
     ingest_parser = subparsers.add_parser("ingest-transcript", help=argparse.SUPPRESS)
     ingest_parser.add_argument("log_file")
     ingest_parser.add_argument("--provider", default="gemini")
     ingest_parser.add_argument("--model", default="")
+    ingest_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     ingest_parser.set_defaults(func=cmd_ingest_transcript)
 
     db_optimize_parser = subparsers.add_parser("db-optimize", help=argparse.SUPPRESS)
+    db_optimize_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     db_optimize_parser.set_defaults(func=cmd_db_optimize)
 
     query_parser = subparsers.add_parser(

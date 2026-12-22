@@ -25,7 +25,7 @@ Step scale: 1 nano, 2 micro, 3 tiny, 4 little, 5 pretty little, 6 light mid,
 DEFAULT_AGENTS_BLOCK = """\n## Memory OS Integration
 
 - **[CR-LANG] (Mandatory):** Keep all code, comments, logs, CLI output, specs, technical docs, handoffs, and commits in 100% telegraphic, token-optimized English. Localized text is allowed in chat replies matching the user's language and in memory entries when needed.
-- Run `memory_os search "<topic>"` before making architectural or code changes.
+- Run `memory_os search "<topic>"` before making architectural or code changes. It matches words, not meaning: if nothing fits, retry with synonyms, a shorter query or the other language.
 - Record durable decisions via `memory_os memory write --type fact --summary "<fact>"` and run `memory_os sync`.
 - For non-trivial feature work, run `memory_os spec init "<title>"` and keep spec/plan/tasks traceable.
 - Run `memory_os validate` and `memory_os security scan` before committing.
@@ -84,7 +84,7 @@ require_evidence = true
 format = "adr_proposal"
 """,
 }
-from .util_cmds import write_if_missing, append_if_absent
+from .util_cmds import append_if_absent, json_message, print_json, write_if_missing
 
 def _report_actions(args: argparse.Namespace, ok: bool, actions: list[str]) -> int:
     if getattr(args, "json", False):
@@ -188,6 +188,7 @@ def cmd_audit(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print(to_markdown(report))
     return 1 if report["capsule_jsonl_errors"] or report["capsule_validation_errors"] else 0
 
+@json_message
 def cmd_switch_space(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.daemon_client import DaemonClient
 
@@ -208,6 +209,7 @@ def cmd_switch_space(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print("Failed to switch daemon space: daemon unreachable.", file=sys.stderr)
     return 1
 
+@json_message
 def cmd_check_updates(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     import memory_os
     
@@ -264,6 +266,55 @@ def cmd_validate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
+    return _daemon_status(args, config) if args.daemon_action == "status" else _control_daemon(args, config)
+
+
+def _daemon_status(args: argparse.Namespace, config: MemoryOSConfig) -> int:
+    from memory_os.core.process import pid_alive
+    from memory_os.toolkit.daemon_client import DaemonClient
+    root = Path(args.root).resolve()
+    pid_file = root / "data" / "daemon.pid"
+    status_file = root / "data" / "daemon_status.json"
+
+    response = DaemonClient(root, config.daemon_port).request("/status")
+    details: dict = {}
+    if response.ok and response.payload:
+        source, running, details = "ipc", True, response.payload
+        pid = details.get("pid")
+    else:
+        source, running, pid = "fallback", False, None
+        if pid_file.exists():
+            try:
+                pid = int(pid_file.read_text(encoding="utf-8").strip())
+                running = pid_alive(pid)
+            except (OSError, ValueError) as exc:
+                print(f"Unreadable PID file {pid_file}: {exc}", file=sys.stderr)
+        if status_file.exists():
+            try:
+                details = json.loads(status_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                print(f"Could not read status file: {exc}", file=sys.stderr)
+
+    if args.json:
+        print_json({"ok": running, "running": running, "pid": pid, "source": source, "details": details})
+        return 0 if running else 1
+
+    print(f"Daemon is RUNNING (PID {pid})" if running else "Daemon is STOPPED")
+    if details:
+        print(f"\nDaemon Details ({'via IPC' if source == 'ipc' else 'fallback'}):")
+        print(f"  Last Activity : {details.get('last_activity_time', 'N/A')}")
+        print(f"  Last Ingestion: {details.get('last_ingestion_time', 'N/A')}")
+        if details.get("last_ingestion_error"):
+            print(f"  Last Ingestion Error: {details['last_ingestion_error']} "
+                  f"(at {details.get('last_ingestion_error_time', 'N/A')})")
+        print(f"  Watched File  : {details.get('config', {}).get('transcript_path', 'N/A')}")
+        if source == "ipc":
+            print(f"  IPC Port      : {details.get('config', {}).get('daemon_port', 'N/A')}")
+    return 0 if running else 1
+
+
+@json_message
+def _control_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     import subprocess
     import signal
     import time
@@ -362,51 +413,6 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             pid_file.unlink(missing_ok=True)
             return 0
         
-    elif args.daemon_action == "status":
-        response = daemon_client.request("/status")
-        res = response.payload if response.ok else None
-        if res:
-            print(f"Daemon is RUNNING (PID {res.get('pid')})")
-            print("\nDaemon Details (via IPC):")
-            print(f"  Last Activity : {res.get('last_activity_time', 'N/A')}")
-            print(f"  Last Ingestion: {res.get('last_ingestion_time', 'N/A')}")
-            err = res.get('last_ingestion_error')
-            if err:
-                print(f"  Last Ingestion Error: {err} (at {res.get('last_ingestion_error_time', 'N/A')})")
-            print(f"  Watched File  : {res.get('config', {}).get('transcript_path', 'N/A')}")
-            print(f"  IPC Port      : {res.get('config', {}).get('daemon_port', 'N/A')}")
-            return 0
-
-        # Fallback if IPC unreachable
-        status_file = data_dir / "daemon_status.json"
-        is_running = False
-        pid = None
-        if pid_file.exists():
-            try:
-                pid = int(pid_file.read_text(encoding="utf-8").strip())
-                is_running = pid_alive(pid)
-            except (OSError, ValueError) as exc:
-                print(f"Unreadable PID file {pid_file}: {exc}", file=sys.stderr)
-                
-        if is_running:
-            print(f"Daemon is RUNNING (PID {pid})")
-        else:
-            print("Daemon is STOPPED")
-            
-        if status_file.exists():
-            try:
-                status_data = json.loads(status_file.read_text(encoding="utf-8"))
-                print("\nDaemon Details (fallback):")
-                print(f"  Last Activity : {status_data.get('last_activity_time', 'N/A')}")
-                print(f"  Last Ingestion: {status_data.get('last_ingestion_time', 'N/A')}")
-                err = status_data.get('last_ingestion_error')
-                if err:
-                    print(f"  Last Ingestion Error: {err} (at {status_data.get('last_ingestion_error_time', 'N/A')})")
-                print(f"  Watched File  : {status_data.get('config', {}).get('transcript_path', 'N/A')}")
-            except Exception as e:
-                print(f"  Could not read status file: {e}")
-        return 0 if is_running else 1
-
     elif args.daemon_action == "sync":
         response = daemon_client.request("/sync", method="POST")
         res = response.payload if response.ok else None
@@ -569,6 +575,7 @@ def cmd_telemetry(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     finally:
         conn.close()
 
+@json_message
 def cmd_git_commit_safe(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.git_commit_safe import GitCommitSafeError, safe_commit
 

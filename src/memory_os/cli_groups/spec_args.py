@@ -168,4 +168,5 @@ def register_spec_parsers(subparsers: Any) -> None:
         help="Interactively review draft nodes: approve (observed), reject (stale), tag, or skip.",
     )
     triage_parser.add_argument("--dry-run", action="store_true", help="List draft nodes without prompting.")
+    triage_parser.add_argument("--json", action="store_true", help="List draft nodes as JSON without prompting.")
     triage_parser.set_defaults(func=cmd_triage)

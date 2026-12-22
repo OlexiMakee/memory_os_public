@@ -243,26 +243,6 @@ class MemoryDaemon:
         self._last_change_time = 0.0
         self._do_ingest()
 
-    def run_script(self, script_path: str, env: dict | None = None) -> dict:
-        import subprocess
-        try:
-            result = subprocess.run(
-                ["bash", script_path],
-                capture_output=True,
-                encoding="utf-8", errors="replace",
-                timeout=120,
-                env={**os.environ, **(env or {})},
-            )
-            self.logger.info(f"run_script {script_path}: exit {result.returncode}")
-            return {
-                "returncode": result.returncode,
-                "stdout": result.stdout[-4000:],
-                "stderr": result.stderr[-2000:],
-            }
-        except Exception as e:
-            self.logger.error(f"run_script {script_path} failed: {e}")
-            return {"returncode": -1, "stdout": "", "stderr": str(e)}
-
     def run(self):
         signal.signal(signal.SIGINT, self.handle_signal)
         signal.signal(signal.SIGTERM, self.handle_signal)

@@ -141,6 +141,7 @@ def register_llm_parsers(subparsers: Any) -> None:
     eval_export_parser = eval_subparsers.add_parser("export", help="Export a suite to a best-effort Inspect AI / promptfoo config shape.")
     eval_export_parser.add_argument("suite", help="Suite name (see 'eval list').")
     eval_export_parser.add_argument("--target", choices={"inspect", "promptfoo"}, required=True)
+    eval_export_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     eval_export_parser.set_defaults(func=cmd_eval)
 
     compile_parser = subparsers.add_parser("compile-prompt", help=argparse.SUPPRESS)

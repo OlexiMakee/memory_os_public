@@ -17,6 +17,7 @@ def register_misc_parsers(subparsers: Any) -> None:
         "export-skills",
         help="Export Memory OS write-skills for Claude Code to .claude/skills/ directory.",
     )
+    export_skills_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     export_skills_parser.set_defaults(func=cmd_export_skills)
 
     skills_parser = subparsers.add_parser(
@@ -74,6 +75,7 @@ def register_misc_parsers(subparsers: Any) -> None:
     pipeline_parser.add_argument("--provider", default=None, help="LLM provider for LLM steps.")
     pipeline_parser.add_argument("--model", default=None, help="LLM model override.")
     pipeline_parser.add_argument("--dry-run", action="store_true", help="Print steps without executing.")
+    pipeline_parser.add_argument("--json", action="store_true", help="Output the result as JSON; progress goes to stderr.")
     pipeline_parser.set_defaults(func=cmd_pipeline)
 
     giant_scan_parser = subparsers.add_parser("giant-scan", help=argparse.SUPPRESS)

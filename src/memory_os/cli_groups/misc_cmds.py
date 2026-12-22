@@ -1,9 +1,11 @@
 import argparse
+import contextlib
 import json
 import sys
 from pathlib import Path
 
 from memory_os import MemoryOSConfig
+from memory_os.cli_groups.util_cmds import json_message, print_json
 from memory_os.core.agents import KNOWN_AGENTS
 
 
@@ -29,20 +31,32 @@ def cmd_giant_scan(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
 
 def cmd_pipeline(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.pipeline import PipelineRunner
+    from memory_os.toolkit.pipeline import PIPELINES, STDERR_FD, PipelineRunner
 
     runner = PipelineRunner(config)
-    return runner.run(
-        pipeline_name=args.name,
-        custom_steps=getattr(args, "steps", None),
-        notion_key=getattr(args, "notion_key", None),
-        notion_db=getattr(args, "notion_db", None),
-        provider=getattr(args, "provider", None),
-        model=getattr(args, "model", None),
-        dry_run=args.dry_run,
-    )
+    def run() -> int:
+        return runner.run(
+            pipeline_name=args.name,
+            custom_steps=getattr(args, "steps", None),
+            notion_key=getattr(args, "notion_key", None),
+            notion_db=getattr(args, "notion_db", None),
+            provider=getattr(args, "provider", None),
+            model=getattr(args, "model", None),
+            dry_run=args.dry_run,
+        )
+    if not args.json:
+        return run()
+    if args.name == "list":
+        print_json(PIPELINES)
+        return 0
+    runner.step_stdout = STDERR_FD
+    with contextlib.redirect_stdout(sys.stderr):
+        code = run()
+    print_json({"ok": code == 0, "exit_code": code, "dry_run": args.dry_run, "steps": runner.step_results})
+    return code
 
 
+@json_message
 def cmd_export_skills(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.skills_exporter import export_claude_skills
     root = Path(args.root).resolve()

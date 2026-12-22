@@ -26,7 +26,6 @@ subprocess = [
     "src/memory_os/core/alerts.py",
     "src/memory_os/core/llm_service.py",
     "src/memory_os/toolkit/evidence.py",
-    "src/memory_os/toolkit/daemon.py",
     "src/memory_os/ui/server.py",
     "src/memory_os/toolkit/pipeline.py",
     "src/memory_os/toolkit/auditor.py",
