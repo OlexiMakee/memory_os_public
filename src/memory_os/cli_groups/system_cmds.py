@@ -422,7 +422,7 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
 
 def cmd_run_daemon_blocking(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.core.daemon import MemoryDaemon
+    from memory_os.toolkit.daemon import MemoryDaemon
     root = Path(args.root).resolve()
     transcript_path = Path(args.log_file).resolve()
     daemon = MemoryDaemon(config, transcript_path)
@@ -581,7 +581,7 @@ def cmd_git_commit_safe(args: argparse.Namespace, config: MemoryOSConfig) -> int
     return 0
 
 def cmd_release_check(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.core.release_check import ReleaseChecker
+    from memory_os.toolkit.release_check import ReleaseChecker
 
     try:
         result = ReleaseChecker(config).run(target=args.target)

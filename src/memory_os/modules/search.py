@@ -267,7 +267,7 @@ class MemorySearcher:
         def _run_semantic_search(force_embed: bool = False) -> dict[str, float]:
             sem_scores = {}
             try:
-                from memory_os.toolkit.embedding_provider import EmbeddingProvider, _cosine
+                from memory_os.modules.embedding_provider import EmbeddingProvider, _cosine
                 provider = EmbeddingProvider(config=self.config)
                 if force_embed:
                     vec_cache = provider.embed_nodes(nodes)
@@ -565,7 +565,7 @@ class MemorySearcher:
                 if nid in db_summaries and db_summaries[nid] != node.get("summary", ""):
                     invalidated_ids.append(nid)
             if invalidated_ids:
-                from memory_os.toolkit.embedding_provider import EmbeddingProvider
+                from memory_os.modules.embedding_provider import EmbeddingProvider
                 provider = EmbeddingProvider(config=self.config)
                 provider.invalidate_embeddings(invalidated_ids)
             return
@@ -627,6 +627,6 @@ class MemorySearcher:
                 invalidated_ids.append(nid)
 
         if invalidated_ids:
-            from memory_os.toolkit.embedding_provider import EmbeddingProvider
+            from memory_os.modules.embedding_provider import EmbeddingProvider
             provider = EmbeddingProvider(config=self.config)
             provider.invalidate_embeddings(invalidated_ids)

@@ -4,6 +4,8 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 import uuid
 
+from memory_os.core.index_sync import sync_index
+
 
 class PatchValidationError(Exception):
     """Raised when a RelationPatch fails contract validation."""
@@ -324,10 +326,7 @@ class RelationPatchStore:
             patch.status = "applied"
             self.repository.save_patch(patch)
 
-        from memory_os.modules.search import MemorySearcher
-        searcher = MemorySearcher(config=self.repository.config, repository=self.repository)
-        for patch in patches:
-            searcher.incremental_sync(patch)
+        sync_index(self.repository, patches)
         return True
 
     def rollback(self, patch_id: str) -> bool:

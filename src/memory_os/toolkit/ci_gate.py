@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.evidence import EvidenceStore
+from memory_os.toolkit.evidence import EvidenceStore
 from memory_os.core.security_scan import SecurityScanner, to_sarif
 from memory_os.toolkit.review_pack import change_size_report
 from memory_os.toolkit.standards_check import (

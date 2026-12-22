@@ -16,9 +16,9 @@ from memory_os.toolkit.transcript_ingestor import TranscriptIngestor
 from memory_os.core.alerts import AlertManager
 from memory_os.core.auditors import AuditorManager, MockMLEmbeddingAuditor, MockOllamaAuditor
 
-from memory_os.core.daemon_ipc import DaemonIPCServer
-from memory_os.core.daemon_schedule import ScheduleEngine, DEFAULT_SCHEDULE_CONFIG
-from memory_os.core.daemon_housekeeping import DaemonHousekeeping
+from memory_os.toolkit.daemon_ipc import DaemonIPCServer
+from memory_os.toolkit.daemon_schedule import ScheduleEngine, DEFAULT_SCHEDULE_CONFIG
+from memory_os.toolkit.daemon_housekeeping import DaemonHousekeeping
 
 class MemoryDaemon:
     # How many seconds of silence after the last write before we process.

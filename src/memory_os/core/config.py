@@ -9,7 +9,7 @@ from memory_os.core.exceptions import ConfigInvalidError
 from memory_os.core.interfaces import IMemoryOSConfig
 from memory_os.core.logger import get_logger
 from memory_os.core.safe_id import confine_to_root, validate_safe_id
-from memory_os.toolkit.agent_registry import KNOWN_AGENTS
+from memory_os.core.agents import KNOWN_AGENTS
 from datetime import UTC
 
 logger = get_logger(__name__)

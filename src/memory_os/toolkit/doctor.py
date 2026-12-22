@@ -131,7 +131,7 @@ class DoctorService:
         if not bundles:
             return {"recorded": False}
 
-        from memory_os.core.evidence import EvidenceStore
+        from memory_os.toolkit.evidence import EvidenceStore
 
         task_id = bundles[-1].parent.name
         verification = EvidenceStore(self.config).verify(task_id)

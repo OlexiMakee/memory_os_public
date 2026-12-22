@@ -31,6 +31,9 @@ from memory_os.core.adapters import (
     DomainAdapterIngestor,
     DomainIngestResult,
 )
+from memory_os.core.index_sync import register_index_syncer
+
+register_index_syncer(lambda repository: MemorySearcher(config=repository.config, repository=repository))
 
 __all__ = [
     "MemoryOS",

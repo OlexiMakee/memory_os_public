@@ -132,7 +132,7 @@ def cmd_transition(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 def cmd_graph_map(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     if getattr(args, "visual", False) or getattr(args, "html", None):
         from pathlib import Path
-        from memory_os.modules.graph_visualizer import GraphVisualizer
+        from memory_os.toolkit.graph_visualizer import GraphVisualizer
 
         visualizer = GraphVisualizer(config)
         output_path = Path(args.html) if getattr(args, "html", None) else None

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import io
-from memory_os.toolkit.agent_registry import KNOWN_AGENTS
+from memory_os.core.agents import KNOWN_AGENTS
 import shutil
 import sys
 import os

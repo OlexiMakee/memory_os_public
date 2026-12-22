@@ -179,14 +179,14 @@ def dispatch_tool(
         return {"ok": True, "tool": tool_name, "count": len(results), "results": results}
 
     if tool_name == "build_context_pack":
-        from memory_os.core.context_pack import build_context_pack
+        from memory_os.toolkit.context_pack import build_context_pack
 
         task = str(args.get("task", "")).strip()
         pack = build_context_pack(config.root_dir, task=task)
         return {"ok": True, "tool": tool_name, "context_pack": pack}
 
     if tool_name == "read_approved_evidence":
-        from memory_os.core.evidence import list_evidence_bundles
+        from memory_os.toolkit.evidence import list_evidence_bundles
 
         bundles = list_evidence_bundles(config.root_dir)
         return {"ok": True, "tool": tool_name, "bundles": bundles}

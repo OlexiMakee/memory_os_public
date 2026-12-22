@@ -6,6 +6,7 @@ from memory_os.core.interfaces import IMemoryStorage, IMemoryOSConfig
 from memory_os.core.models import MemoryNode, MemoryEdge, TaskCapsule
 from memory_os.core.registry import RelationContractRegistry
 from memory_os.core.config import now_local_iso
+from memory_os.core.index_sync import sync_index
 
 def _reinsert_rows(rows: list[dict[str, Any]], saved: list[dict[str, Any]]) -> None:
     # Ascending-index insertion reconstructs the original order because every
@@ -476,9 +477,7 @@ class MemoryRepository:
             self._append_event(event)
 
         if changed_graph and sync:
-            from memory_os.modules.search import MemorySearcher
-            searcher = MemorySearcher(config=self.config, repository=self)
-            searcher.incremental_sync(patch)
+            sync_index(self, [patch])
         return True
 
     def get_task_capsules(self) -> list[TaskCapsule]:

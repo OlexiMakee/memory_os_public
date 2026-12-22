@@ -1320,7 +1320,7 @@ class MemoryGraphService:
             and n.get("status") not in {"archived", "superseded"}
         ]
         
-        from memory_os.toolkit.embedding_provider import EmbeddingProvider, _cosine
+        from memory_os.modules.embedding_provider import EmbeddingProvider, _cosine
         provider = EmbeddingProvider(self.config)
         embeddings = provider._load_cache()
         

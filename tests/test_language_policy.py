@@ -9,7 +9,7 @@ from memory_os.cli import build_parser
 from memory_os.cli_groups.memory_cmds import cmd_memory_write
 from memory_os.cli_groups.system_cmds import cmd_init, cmd_integrate
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.context_pack import ContextPackBuilder
+from memory_os.toolkit.context_pack import ContextPackBuilder
 
 
 def _init_project(tmp_path: Path) -> MemoryOSConfig:

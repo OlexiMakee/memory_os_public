@@ -1,6 +1,6 @@
 [canonical_modules]
 # List of modules that are allowed to import specific raw standard libraries
-tomllib = ["src/memory_os/core/toml_compat.py", "src/memory_os/core/release_check.py", "src/memory_os/core/config.py"]
+tomllib = ["src/memory_os/core/toml_compat.py", "src/memory_os/toolkit/release_check.py", "src/memory_os/core/config.py"]
 sqlite3 = [
     "src/memory_os/core/db.py",
     "src/memory_os/core/telemetry_policy.py",
@@ -11,8 +11,8 @@ sqlite3 = [
 ]
 socket = [
     "src/memory_os/toolkit/daemon_client.py",
-    "src/memory_os/core/daemon.py",
-    "src/memory_os/core/daemon_ipc.py"
+    "src/memory_os/toolkit/daemon.py",
+    "src/memory_os/toolkit/daemon_ipc.py"
 ]
 subprocess = [
     "src/memory_os/modules/undo_service.py",
@@ -21,12 +21,12 @@ subprocess = [
     "src/memory_os/toolkit/dispatcher.py",
     "src/memory_os/cli.py",
     "src/memory_os/cli_groups/system_cmds.py",
-    "src/memory_os/core/daemon_housekeeping.py",
-    "src/memory_os/core/release_check.py",
+    "src/memory_os/toolkit/daemon_housekeeping.py",
+    "src/memory_os/toolkit/release_check.py",
     "src/memory_os/core/alerts.py",
     "src/memory_os/core/llm_service.py",
-    "src/memory_os/core/evidence.py",
-    "src/memory_os/core/daemon.py",
+    "src/memory_os/toolkit/evidence.py",
+    "src/memory_os/toolkit/daemon.py",
     "src/memory_os/ui/server.py",
     "src/memory_os/toolkit/pipeline.py",
     "src/memory_os/toolkit/auditor.py",
@@ -39,6 +39,11 @@ subprocess = [
     "src/memory_os/toolkit/standards_check.py",
     "src/memory_os/toolkit/session_state.py"
 ]
+
+[layers]
+# Lowest first. A package may import itself and the ones before it, never the ones after.
+# "memory_os" is the package facade (memory_os/__init__.py).
+order = ["standards", "core", "llm", "modules", "memory_os", "toolkit", "adapters", "ui", "cli_groups", "cli"]
 
 [forbidden_patterns]
 bare_except = "Do not use 'except Exception: pass'. Use explicit exceptions and log them."
