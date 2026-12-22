@@ -73,3 +73,12 @@ ignore = ["UP042"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["memory_os", "memory_os.*"]
+
+[tool.setuptools.package-data]
+# Without this, wheels and git installs ship .py files only.
+memory_os = [
+    "standards/*.md",
+    "toolkit/prompts/*.md",
+    "toolkit/evals/*/*",
+    "toolkit/ui_templates/*",
+]

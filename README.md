@@ -90,6 +90,21 @@ All verification features — deterministic evidence gates, native **SARIF 2.1.0
 
 ---
 
+* **Engineering standards:** `standards list|show|install|status`
+
+### Engineering Standards
+
+Every project gets the same baseline: a 23-section AI engineering checklist including SOLID, UNIX principles, and macOS/Windows/Linux support. `init` adds the checklist copy (`agent_context/ENGINEERING_STANDARDS.md`) and one policy node with five decision nodes; `integrate` also adds a managed block to `AGENTS.md` (and to `CLAUDE.md` when it exists and does not import `AGENTS.md`).
+
+Existing project, after upgrading the package:
+
+```bash
+memory_os standards install   # idempotent; keeps text outside the managed block
+memory_os standards status    # exit 1 on drift
+```
+
+Project-specific rules go to `AGENTS.md`, outside the block, and win on conflict.
+
 ## Supported Python
 
 Every CPython release that is not end-of-life (currently 3.11-3.15). `pyproject.toml` is the only place versions are declared: CI builds its test matrix from the classifiers, runs the next CPython prerelease as a non-blocking job, and a weekly job fails when the floor reaches end-of-life or a new stable release is missing.
