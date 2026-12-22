@@ -22,6 +22,7 @@ import math
 import uuid
 from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 import re
+import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -892,7 +893,7 @@ class LinkInferrer:
         focus_ids: set[str] = set(focus_nodes or [])
         unknown = sorted(focus_ids - {n["id"] for n in nodes})
         if unknown:
-            print(f"Unknown node id(s) for --node: {', '.join(unknown)}")
+            print(f"Unknown node id(s) for --node: {', '.join(unknown)}", file=sys.stderr)
             return 2
 
         # Filter before any processing

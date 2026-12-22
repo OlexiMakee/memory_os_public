@@ -86,6 +86,14 @@ format = "adr_proposal"
 }
 from .util_cmds import write_if_missing, append_if_absent
 
+def _report_actions(args: argparse.Namespace, ok: bool, actions: list[str]) -> int:
+    if getattr(args, "json", False):
+        print(json.dumps({"ok": ok, "actions": actions}, indent=2, ensure_ascii=False))
+    else:
+        print("\n".join(actions), file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
 def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.spec_workflow import CONSTITUTION_TEMPLATE
 
@@ -151,8 +159,7 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         "agent_context/task_events.jsonl\n",
         actions,
     )
-    print("\n".join(actions))
-    return 0 if standards_ok else 1
+    return _report_actions(args, standards_ok, actions)
 
 def cmd_integrate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     root = Path(args.root).resolve()
@@ -167,11 +174,8 @@ def cmd_integrate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
         success, hook_actions = install_git_hooks(root)
         actions.extend(hook_actions)
-        if not success:
-            print("\n".join(actions))
-            return 1
-    print("\n".join(actions))
-    return 0 if standards_ok else 1
+        standards_ok = standards_ok and success
+    return _report_actions(args, standards_ok, actions)
 
 def cmd_audit(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     report = audit(Path(args.root).resolve())
@@ -194,18 +198,18 @@ def cmd_switch_space(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         return 0
     error = response.payload.get("error") or response.error
     if error:
-        print(f"Failed to switch daemon space: {error}")
+        print(f"Failed to switch daemon space: {error}", file=sys.stderr)
     elif response.status_code:
-        print(f"Failed to switch daemon space (HTTP {response.status_code}).")
+        print(f"Failed to switch daemon space (HTTP {response.status_code}).", file=sys.stderr)
     else:
-        print("Failed to switch daemon space: daemon unreachable.")
+        print("Failed to switch daemon space: daemon unreachable.", file=sys.stderr)
     return 1
 
 def cmd_check_updates(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     import memory_os
     
     module_path = Path(memory_os.__file__).parent
-    has_changes = False
+    has_changes: bool | None = None
     try:
         result = subprocess.run(
             ["git", "status", "--porcelain", str(module_path)],
@@ -213,7 +217,8 @@ def cmd_check_updates(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         )
         has_changes = bool(result.stdout.strip())
     except (subprocess.CalledProcessError, FileNotFoundError):
-        pass
+        # A package installed from a wheel is not in a git checkout.
+        print("Note: cannot tell whether memory_os has local modifications (not a git checkout).", file=sys.stderr)
 
     print("Memory OS Upstream Configuration:")
     print("  URL: https://github.com/OlexiMakee/memory_os_public")
@@ -246,6 +251,9 @@ def cmd_validate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         workflow_report = build_workflow_report(root)
         errors.extend(f"workflows: {error}" for error in workflow_report["errors"])
 
+    if getattr(args, "json", False):
+        print(json.dumps({"ok": not errors, "errors": errors}, indent=2, ensure_ascii=False))
+        return 1 if errors else 0
     if errors:
         print("\n".join(errors))
         return 1
@@ -624,10 +632,12 @@ def cmd_undo(args: argparse.Namespace, config: MemoryOSConfig) -> int:
                 print(f"  • Patches rolled back ({len(patches)}): {', '.join(patches)}")
             if result.get("git_reverted"):
                 print("  • Git changes reverted successfully.")
+            elif result.get("git_error"):
+                print(f"  • Files were not reverted: {result['git_error']}", file=sys.stderr)
             elif result.get("reverted_files"):
                 print(f"  • Reverted files ({len(result['reverted_files'])}): {', '.join(result['reverted_files'])}")
         else:
-            print(f"❌ Undo failed: {result.get('error', 'Unknown error')}")
+            print(f"❌ Undo failed: {result.get('error', 'Unknown error')}", file=sys.stderr)
 
     return 0 if result.get("ok") else 1
 

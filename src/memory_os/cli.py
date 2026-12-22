@@ -342,6 +342,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Also scaffold optional workflows/*.toml and agent_context/WORKFLOWS.md.",
     )
+    init_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     init_parser.set_defaults(func=cmd_init)
 
     integrate_parser = subparsers.add_parser("integrate", help="Add minimal Memory OS agent instructions.")
@@ -354,6 +355,7 @@ def build_parser() -> argparse.ArgumentParser:
             "package repo; validate + security scan in consumer projects."
         ),
     )
+    integrate_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     integrate_parser.set_defaults(func=cmd_integrate)
 
     audit_parser = subparsers.add_parser("audit", help="Audit Memory OS control-plane state.")
@@ -361,6 +363,7 @@ def build_parser() -> argparse.ArgumentParser:
     audit_parser.set_defaults(func=cmd_audit)
 
     validate_parser = subparsers.add_parser("validate", help="Validate task capsules and lifecycle JSONL.")
+    validate_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     validate_parser.set_defaults(func=cmd_validate)
 
     standards_parser = subparsers.add_parser(
@@ -376,6 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Install or upgrade the checklist copy, agent-file blocks, and policy nodes. Idempotent.",
     )
     standards_install.add_argument("--force", action="store_true", help="Overwrite a hand-edited checklist copy.")
+    standards_install.add_argument("--json", action="store_true", help="Output result as JSON.")
     standards_install.add_argument("--dry-run", action="store_true", help="Print planned writes only.")
     standards_status = standards_sub.add_parser("status", help="Report drift. Exit 1 when install is needed.")
     standards_check = standards_sub.add_parser(
@@ -660,6 +664,7 @@ def build_parser() -> argparse.ArgumentParser:
         "sync",
         help="Sync JSONL memory nodes to SQLite FTS5 graph database.",
     )
+    sync_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     sync_parser.set_defaults(func=cmd_sync)
 
     export_skills_parser = subparsers.add_parser(
@@ -811,6 +816,7 @@ def build_parser() -> argparse.ArgumentParser:
     transition_parser.add_argument("--prune", action="store_true", help="Also archive stale/superseded nodes after transition.")
     transition_parser.add_argument("--validator", default="cli_transition", help="Validator name recorded in events.jsonl.")
     transition_parser.add_argument("--min-confidence", type=float, default=None, help="Minimum confidence required to promote draft/observed nodes. Defaults to config confidence_threshold (0.7).")
+    transition_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     transition_parser.set_defaults(func=cmd_transition)
 
     graph_map_parser = subparsers.add_parser("graph-map", help="Generate codebase graph map or visual HTML graph visualization.")
@@ -940,10 +946,12 @@ def build_parser() -> argparse.ArgumentParser:
     internal_daemon_parser.set_defaults(func=cmd_run_daemon_blocking)
 
     review_parser = subparsers.add_parser("review", help="List all draft memory nodes pending human review.")
+    review_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     review_parser.set_defaults(func=cmd_review)
     
     approve_parser = subparsers.add_parser("approve", help="Approve a draft memory node and mark it as verified.")
     approve_parser.add_argument("node_id", help="ID of the draft node to approve.")
+    approve_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     approve_parser.set_defaults(func=cmd_approve)
 
     db_optimize_parser = subparsers.add_parser("db-optimize", help=argparse.SUPPRESS)
@@ -996,6 +1004,7 @@ def build_parser() -> argparse.ArgumentParser:
     memory_write_parser.add_argument("--allow-non-ascii", action="store_true", help="Allow non-ASCII alphabetic text even under en-strict language_policy.")
     memory_write_parser.add_argument("--relates-to", dest="relates_to", action="append", default=[], metavar="ID[:TYPE]", help="Repeatable. Explicit edge new-node -> ID (TYPE defaults to depends_on). Validated before the node is written.")
     memory_write_parser.add_argument("--protocol", type=int, default=None, help="Protocol level for --relates-to edges (default: relation's deterministic level).")
+    memory_write_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     memory_write_parser.set_defaults(func=cmd_memory_write)
 
     memory_log_parser = memory_history_subparsers.add_parser("log", help="Chronological event history, optionally scoped to one node.")
@@ -1266,6 +1275,7 @@ def build_parser() -> argparse.ArgumentParser:
                                help="Output path (default: agent_context/context_packs/handoff_<id>.md)")
     handoff_build.add_argument("--print", dest="print_output", action="store_true",
                                help="Also print the markdown to stdout.")
+    handoff_build.add_argument("--json", action="store_true", help="Output result as JSON.")
     handoff_build.set_defaults(func=cmd_handoff)
 
     # ------------------------------------------------------------------ #
@@ -1305,6 +1315,7 @@ def build_parser() -> argparse.ArgumentParser:
     comm_read.set_defaults(func=cmd_comm)
 
     comm_rotate = comm_subparsers.add_parser("rotate", help="Archive old event/inbox log lines, keeping the hot tail; read cursors are rebased.")
+    comm_rotate.add_argument("--json", action="store_true", help="Output result as JSON.")
     comm_rotate.set_defaults(func=cmd_comm)
 
     comm_status = comm_subparsers.add_parser("status", help="Show tmux connectivity and recent comm activity.")
@@ -1361,29 +1372,35 @@ def build_parser() -> argparse.ArgumentParser:
     task_claim.add_argument("task_id")
     task_claim.add_argument("--agent", required=True, help="Agent id claiming the task.")
     task_claim.add_argument("--lease-minutes", dest="lease_minutes", type=int, default=30)
+    task_claim.add_argument("--json", action="store_true", help="Output result as JSON.")
     task_claim.set_defaults(func=cmd_task)
 
     task_start = task_subs.add_parser("start", help="Transition claimed → running.")
     task_start.add_argument("task_id")
+    task_start.add_argument("--json", action="store_true", help="Output result as JSON.")
     task_start.set_defaults(func=cmd_task)
 
     task_block = task_subs.add_parser("block", help="Block a running/claimed task.")
     task_block.add_argument("task_id")
     task_block.add_argument("--reason", required=True)
+    task_block.add_argument("--json", action="store_true", help="Output result as JSON.")
     task_block.set_defaults(func=cmd_task)
 
     task_review = task_subs.add_parser("review", help="Move running task to review.")
     task_review.add_argument("task_id")
     task_review.add_argument("--summary", default=None)
+    task_review.add_argument("--json", action="store_true", help="Output result as JSON.")
     task_review.set_defaults(func=cmd_task)
 
     task_done = task_subs.add_parser("done", help="Mark a task as done.")
     task_done.add_argument("task_id")
     task_done.add_argument("--summary", default=None)
+    task_done.add_argument("--json", action="store_true", help="Output result as JSON.")
     task_done.set_defaults(func=cmd_task)
 
     task_unclaim = task_subs.add_parser("unclaim", help="Release a claim; task returns to pending.")
     task_unclaim.add_argument("task_id")
+    task_unclaim.add_argument("--json", action="store_true", help="Output result as JSON.")
     task_unclaim.set_defaults(func=cmd_task)
 
     task_leases = task_subs.add_parser("leases", help="Show active and stale leases.")
@@ -1436,7 +1453,17 @@ def main() -> int:
     except ConfigInvalidError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
-    return args.func(args, config)
+    try:
+        code = args.func(args, config)
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:
+        # The reader (`| head`) is gone; without this the interpreter fails again while flushing at exit.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 141
+    except KeyboardInterrupt:
+        print("Interrupted", file=sys.stderr)
+        return 130
 
 if __name__ == "__main__":
     raise SystemExit(main())

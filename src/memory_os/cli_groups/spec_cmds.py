@@ -413,6 +413,11 @@ def cmd_review(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     finally:
         conn.close()
 
+    if getattr(args, "json", False):
+        print(json.dumps(
+            [{"id": n.id, "type": n.type, "summary": n.summary} for n in drafts], indent=2, ensure_ascii=False
+        ))
+        return 0
     if not drafts:
         print("No draft nodes pending review.")
         return 0
@@ -446,10 +451,10 @@ def cmd_approve(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             finally:
                 conn.close()
             if sqlite_row is None:
-                print(f"Node {node_id} is either not found or not in 'draft' status.")
+                print(f"Node {node_id} is either not found or not in 'draft' status.", file=sys.stderr)
                 return 1
         elif target.status != "draft":
-            print(f"Node {node_id} is either not found or not in 'draft' status.")
+            print(f"Node {node_id} is either not found or not in 'draft' status.", file=sys.stderr)
             return 1
 
         now = now_local_iso(config)
@@ -491,8 +496,11 @@ def cmd_approve(args: argparse.Namespace, config: MemoryOSConfig) -> int:
                     "status": "accepted",
                 }],
             )
-        print(f"Node {node_id} successfully approved and marked as verified.")
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": True, "node_id": node_id, "status": "verified"}))
+        else:
+            print(f"Node {node_id} successfully approved and marked as verified.")
         return 0
     except Exception as e:
-        print(f"Failed to approve node {node_id}: {e}")
+        print(f"Failed to approve node {node_id}: {e}", file=sys.stderr)
         return 1

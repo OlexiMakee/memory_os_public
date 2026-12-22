@@ -48,7 +48,10 @@ def cmd_sync(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     
     repo = MemoryRepository(FileSystemMemoryStorage(), config)
     repo.sync_graph_nodes()
-    print("Graph nodes successfully synced to SQLite FTS5.")
+    if getattr(args, "json", False):
+        print(json.dumps({"ok": True}))
+    else:
+        print("Graph nodes successfully synced to SQLite FTS5.")
     return 0
 
 def cmd_compress(args: argparse.Namespace, config: MemoryOSConfig) -> int:
@@ -107,6 +110,17 @@ def cmd_transition(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     stale = after_counts.get("stale", 0)
     superseded = after_counts.get("superseded", 0)
     before_verified = before_counts.get("verified", 0)
+    if getattr(args, "json", False):
+        print(json.dumps({
+            "ok": True,
+            "verified": verified,
+            "newly_verified": max(verified - before_verified, 0),
+            "held": held,
+            "stale": stale,
+            "superseded": superseded,
+            "min_confidence": min_confidence,
+        }, indent=2))
+        return 0
     print(
         "Lifecycle transition complete: "
         f"verified={verified} (+{max(verified - before_verified, 0)}), "
@@ -209,7 +223,7 @@ def cmd_backlinks(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     target_id = args.node_id
     all_ids = {n["id"] for n in nodes}
     if target_id not in all_ids:
-        print(f"Node '{target_id}' not found in nodes.jsonl.")
+        print(f"Node '{target_id}' not found in nodes.jsonl.", file=sys.stderr)
         return 1
 
     inbound_edges = [e for e in edges if e.get("target") == target_id]
@@ -411,12 +425,24 @@ def cmd_memory_write(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             new_node_id=node_id,
             validator=validator,
         )
+    linked: list[str] = []
     if rc == 0 and relation_edges:
         for edge in relation_edges:
             edge["evidence"] = list(evidence_items)
         added = add_edges(lifecycle.repository, relation_edges, protocol_level=args.protocol)
-        print(f"linked {node_id} -> {len(added.keys)} node(s) [run_id={added.run_id}]")
-    if rc == 0:
+        linked = [edge["target"] for edge in relation_edges]
+        if not getattr(args, "json", False):
+            print(f"linked {node_id} -> {len(added.keys)} node(s) [run_id={added.run_id}]")
+    if getattr(args, "json", False):
+        print(json.dumps({
+            "ok": rc == 0,
+            "node_id": node_id,
+            "status": "draft",
+            "confidence": args.confidence,
+            "supersedes": supersedes,
+            "linked": linked,
+        }, indent=2))
+    elif rc == 0:
         sup_note = f" (supersedes {', '.join(supersedes)})" if supersedes else ""
         print(f"recorded {node_id} [draft, confidence={args.confidence}]{sup_note} — promote via lifecycle gate")
     return rc
@@ -445,7 +471,7 @@ def cmd_memory_show(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         if not result["found"]:
-            print(f"Node '{args.node_id}' not found in current or archived nodes.")
+            print(f"Node '{args.node_id}' not found in current or archived nodes.", file=sys.stderr)
             return 1
         if result["current"]:
             print(f"Current: status={result['current']['status']}  trust={result['current']['trust']}")
@@ -851,6 +877,6 @@ def cmd_db_optimize(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print("Database successfully optimized and vacuumed.")
         return 0
     except Exception as e:
-        print(f"Failed to optimize database: {e}")
+        print(f"Failed to optimize database: {e}", file=sys.stderr)
         return 1
 

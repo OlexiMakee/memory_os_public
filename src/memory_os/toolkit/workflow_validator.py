@@ -44,8 +44,8 @@ def _load_allowed_model_policies() -> set[str]:
             extra = data.get("workflows", {}).get("allowed_model_policies")
             if isinstance(extra, list):
                 return _DEFAULT_MODEL_POLICIES | set(extra)
-        except (OSError, ValueError, KeyError):
-            pass
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"Warning: {arch_path} ignored, using default model policies: {exc}", file=sys.stderr)
     return _DEFAULT_MODEL_POLICIES
 
 

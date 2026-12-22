@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import math
 import time
+import sys
 from pathlib import Path
 
 from memory_os.core.config import MemoryOSConfig
@@ -54,6 +55,7 @@ class EmbeddingProvider:
         self.config = config
         self.model  = model
         self.guard  = guard or ResourceGuard(config=config)
+        self._fallback_reported = False
         self._cache_path: Path | None = (
             Path(config.memory_dir) / CACHE_FILENAME if config else None
         )
@@ -214,8 +216,10 @@ class EmbeddingProvider:
 
             if isinstance(vec, list):
                 return vec
-        except Exception:
-            pass
+        except Exception as exc:
+            if not self._fallback_reported:
+                self._fallback_reported = True
+                print(f"Warning: embedding provider failed, using local vectors: {exc}", file=sys.stderr)
 
         # Fallback to zero-dependency local deterministic subword vector
         return self._local_fast_vector(text)
