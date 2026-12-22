@@ -40,16 +40,16 @@ def cmd_eval(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         if args.format == "json":
             print(json.dumps(result, indent=2))
         else:
-            metric = result.get("metric")
-            if metric and "precision_at_5" in result:
-                metric_part = f", recall@5={result.get('recall_at_5', 0.0):.2f}, precision@5={result.get('precision_at_5', 0.0):.2f}"
-            else:
-                metric_part = f", {metric}={result.get('recall_at_5', result['pass_rate']):.2f}" if metric else ""
+            metric_part = ""
+            if "metric" in result:
+                metric_part = f", recall@5={result['recall_at_5']:.2f}, precision@5={result['precision_at_5']:.2f}, mrr={result['mrr']:.2f}"
             print(f"{result['suite']} [{result['kind']}]: {result['status']} (pass_rate={result['pass_rate']:.2f}{metric_part}, threshold={result['pass_threshold']})")
+            for name, rate in result.get("categories", {}).items():
+                print(f"  {name}: {rate:.2f}")
             for c in result.get("cases", []):
                 print(f"  [{'PASS' if c.get('passed') else 'FAIL'}] {c['id']}: {c.get('detail', '')}")
-            if result.get("reason"):
-                print(f"  reason: {result['reason']}")
+            if result.get("error"):
+                print(f"  error: {result['error']}")
         return 0 if result["ok"] else 1
 
     if action == "export":

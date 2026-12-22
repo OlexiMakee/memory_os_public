@@ -1,5 +1,5 @@
 {
   "kind": "local",
-  "pass_threshold": 0.66,
-  "description": "Offline retrieval relevance checks against MemorySearcher search results for the memory runtime."
+  "pass_threshold": 0.85,
+  "description": "Search quality on a fixed graph of 55 nodes from a fictional web shop, English and Ukrainian."
 }

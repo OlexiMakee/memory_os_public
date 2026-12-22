@@ -324,3 +324,16 @@ class EmbeddingProvider:
 
         logger.info(f"[EmbeddingProvider] {len(edges)} embedding-similarity edges found.")
         return edges
+
+
+class LocalEmbeddingProvider(EmbeddingProvider):
+    """Hash vectors only: no network, no cache file, same result on every machine."""
+
+    def _embed(self, text: str) -> list[float]:
+        return self._local_fast_vector(text)
+
+    def _load_cache(self) -> dict[str, list[float]]:
+        return {}
+
+    def embed_nodes(self, nodes: list[dict]) -> dict[str, list[float]]:
+        return {node["id"]: self._embed(node["summary"]) for node in nodes if node.get("summary")}

@@ -79,8 +79,8 @@ def _export_inspect(suite_name: str, cases: list[dict[str, Any]]) -> dict[str, A
         "name": suite_name,
         "dataset": [
             {
-                "input": case.get("query") or case.get("source_text") or case,
-                "target": case.get("expected_node_id_substring") or case.get("summary") or "",
+                "input": case["query"],
+                "target": case.get("expected_ids", []),
             }
             for case in cases
         ],

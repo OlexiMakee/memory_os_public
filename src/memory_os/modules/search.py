@@ -1,4 +1,5 @@
-import json
+import math
+import re
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
@@ -8,8 +9,15 @@ from memory_os.core.node_stats import NodeStatsStore
 from memory_os.core.repository import MemoryRepository
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.storage import FileSystemMemoryStorage
+from memory_os.modules.embedding_provider import EmbeddingProvider, _cosine
 
 VERBATIM_QUERY_SCORE = 10.0
+MIN_STEM_COVERAGE = 1 / 3
+
+
+def _stems(text: str) -> set[str]:
+    """Word beginnings without the ending, so 'знижка' and 'знижки' or 'rotate' and 'rotating' meet."""
+    return {w[:max(4, len(w) - 2)] for w in re.split(r"\W+", text.lower()) if len(w) >= 4}
 
 class MemorySearcher:
     """Queries Memory OS nodes, codebase symbols, and traverses graph relations."""
@@ -19,6 +27,7 @@ class MemorySearcher:
         config: IMemoryOSConfig | None = None,
         repository: MemoryRepository | None = None,
         domain_adapters: DomainAdapterRegistry | None = None,
+        embedding_provider: EmbeddingProvider | None = None,
     ):
         self.config = config or MemoryOSConfig()
         storage = FileSystemMemoryStorage()
@@ -27,6 +36,7 @@ class MemorySearcher:
             from memory_os.core.core import MemoryOS
             repository = MemoryRepository(storage, self.config, indexer=MemoryOS(self.config))
         self.repository = repository
+        self.embedding_provider = embedding_provider or EmbeddingProvider(config=self.config)
         self._query_cache = {}
         self._cache_version = ""
         self.domain_adapters = domain_adapters or DomainAdapterRegistry()
@@ -185,7 +195,6 @@ class MemorySearcher:
 
         query_lower = query.strip().lower()
 
-        import re
         def tokenize(text: str) -> set:
             return {w for w in re.split(r'\W+', text.lower()) if len(w) > 2}
         
@@ -261,14 +270,35 @@ class MemorySearcher:
                             score *= 0.1
                         score *= _confidence_multiplier(node)
                         res_scores[node_id] = score
-            return res_scores
+            return res_scores or _run_stem_search()
+
+        def _run_stem_search() -> dict[str, float]:
+            stems = _stems(query)
+            words = {
+                nid: re.split(r"\W+", f"{node.get('summary', '')} {' '.join(map(str, node.get('tags') or []))}".lower())
+                for nid, node in nodes_by_id.items()
+            }
+            matches = {
+                stem: {nid for nid, node_words in words.items() if any(w.startswith(stem) for w in node_words)}
+                for stem in stems
+            }
+            scores = {}
+            for nid, node in nodes_by_id.items():
+                hit = [stem for stem in stems if nid in matches[stem]]
+                if not hit or len(hit) / len(stems) < MIN_STEM_COVERAGE:
+                    continue
+                # A rare word says more about the node than one found all over the graph.
+                rarity = sum(math.log(1 + len(nodes_by_id) / len(matches[stem])) for stem in hit)
+                scores[nid] = rarity * _confidence_multiplier(node)
+                if node.get("status") == "stale":
+                    scores[nid] *= 0.5
+            return scores
 
         # Helper for semantic search
         def _run_semantic_search(force_embed: bool = False) -> dict[str, float]:
             sem_scores = {}
             try:
-                from memory_os.modules.embedding_provider import EmbeddingProvider, _cosine
-                provider = EmbeddingProvider(config=self.config)
+                provider = self.embedding_provider
                 if force_embed:
                     vec_cache = provider.embed_nodes(nodes)
                 else:
@@ -479,7 +509,6 @@ class MemorySearcher:
         query: str = "",
     ) -> list[dict[str, Any]]:
         """Return active (non-superseded/non-archived) failed_attempt warnings."""
-        import re
 
         def _norm_path(raw: str) -> str:
             return str(raw).strip().replace("\\", "/").lstrip("./").lower()
@@ -565,8 +594,7 @@ class MemorySearcher:
                 if nid in db_summaries and db_summaries[nid] != node.get("summary", ""):
                     invalidated_ids.append(nid)
             if invalidated_ids:
-                from memory_os.modules.embedding_provider import EmbeddingProvider
-                provider = EmbeddingProvider(config=self.config)
+                provider = self.embedding_provider
                 provider.invalidate_embeddings(invalidated_ids)
             return
 
@@ -627,6 +655,5 @@ class MemorySearcher:
                 invalidated_ids.append(nid)
 
         if invalidated_ids:
-            from memory_os.modules.embedding_provider import EmbeddingProvider
-            provider = EmbeddingProvider(config=self.config)
+            provider = self.embedding_provider
             provider.invalidate_embeddings(invalidated_ids)
