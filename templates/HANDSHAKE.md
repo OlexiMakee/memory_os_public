@@ -1,25 +1,35 @@
-# Agent Handshake
+# Handoff
 
-## Current Session Status
-- Active Agent: [agent name or model]
-- Budget Tier: [workflow score from WORKFLOWS.md, e.g. `light mid` / score 6]
-- Target: [what this session is working on]
+## Status
+- in_progress
 
-## Completed This Session
-- [x] [task completed]
-- [x] [task completed]
+## Branch
+- name: `main`
+- last commit: `<sha>`
 
-## Blocked / Pending
-- [ ] [what is blocked and why]
+## Task
+- goal: <one line>
 
-## Next Handoff
-- Scope: [what the next agent should pick up]
-- Context Payload:
-  1. [key file to read first]
-  2. [key file to read second]
+## Completed
+- [x] <item> (evidence: `path`, #PR, or commit)
 
-## Last Change
-- Updated at: [YYYY-MM-DD]
-- Branch: [branch name]
-- Files: [files touched]
-- Status: [one-line summary of where things stand]
+## Changed Files
+- `path`: purpose
+
+## Verification
+- `command`: result (or `not run: reason`)
+
+## Known Risks
+- none
+
+## Blockers
+- none
+
+## Human Decisions
+- none
+
+## Exact Next Action
+- `command or file`: expected result
+
+## Do Not Repeat
+- none

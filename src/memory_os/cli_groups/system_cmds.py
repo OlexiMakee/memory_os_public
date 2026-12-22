@@ -102,9 +102,12 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     actions: list[str] = []
     if with_workflows:
         write_if_missing(root / "agent_context" / "WORKFLOWS.md", DEFAULT_WORKFLOWS, actions)
+    from memory_os.toolkit import session_state
+
+    write_if_missing(root / session_state.HANDSHAKE_REL, session_state.HANDSHAKE_TEMPLATE, actions)
     write_if_missing(
-        root / "agent_context" / "HANDSHAKE.md",
-        "# Agent Handshake\n\n## Current Session Status\n- Active Agent: none\n- Target: Initial Memory OS bootstrap.\n",
+        root / session_state.STATE_REL,
+        json.dumps(session_state.default_state(), indent=2) + "\n",
         actions,
     )
     write_if_missing(root / "agent_context" / "development_log.md", "# Development Log\n", actions)

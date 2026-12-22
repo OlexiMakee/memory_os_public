@@ -130,3 +130,7 @@ jobs:
         memory_os sync
         memory_os validate
         memory_os search 'Platform smoke'
+        git init -q -b main
+        git -c user.name=smoke -c user.email=smoke@example.com commit -q --allow-empty -m smoke
+        memory_os session stamp --status in_progress --next-action 'memory_os session verify: ok' --verification 'smoke=passed'
+        memory_os session verify
