@@ -298,7 +298,7 @@ class DiskGuard:
         if not patches_path.exists():
             return {"ok": True, "dry_run": dry_run, "action": "patch_archive", "detail": "patches.jsonl missing"}
 
-        with FileSystemMemoryStorage()._locked(patches_path, "ex"):
+        with FileSystemMemoryStorage().locked(patches_path, "ex"):
             latest_line_by_id: dict[str, int] = {}
             with open(patches_path, encoding="utf-8") as handle:
                 for idx, line in enumerate(handle):

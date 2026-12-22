@@ -3,7 +3,22 @@ import time
 from pathlib import Path
 from typing import Any
 
+from memory_os.core.exceptions import SchemaVersionError
 from memory_os.core.interfaces import IMemoryOSConfig
+
+# Stored in PRAGMA user_version. Raise it with every change to the tables below and
+# migrate older databases in init_db; 0 is any database from before versioning.
+SCHEMA_VERSION = 1
+
+
+def check_schema_version(conn: sqlite3.Connection, source: object) -> int:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > SCHEMA_VERSION:
+        raise SchemaVersionError(
+            f"{source} has schema version {version}, this memory_os supports up to {SCHEMA_VERSION}; upgrade memory_os"
+        )
+    return version
+
 
 class MemoryOS:
     """Core orchestrator for Memory OS. Handles DB initialization and connection management."""
@@ -57,6 +72,7 @@ class MemoryOS:
         """Initialize telemetry and memories tables if they do not exist."""
         conn = self.get_connection()
         try:
+            stored_version = check_schema_version(conn, self.db_path)
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS memory_os_telemetry (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -210,6 +226,8 @@ class MemoryOS:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_graph_edges_target ON graph_edges(target)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_graph_edges_type ON graph_edges(type)")
             
+            if stored_version != SCHEMA_VERSION:
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         finally:
             conn.close()
