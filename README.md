@@ -87,10 +87,9 @@ All verification features — deterministic evidence gates, native **SARIF 2.1.0
 * **Verification & Security:** `validate`, `audit`, `doctor`, `spec`, `contract`, `context`, `evidence`, `review-pack`, `change-size`, `security scan`, `eval`, `release-check`
 * **Multi-Agent Coordination:** `task`, `comm`, `feed`, `handoff`, `plan`, `dispatch`, `git-commit-safe`, `exec-indexed`, `exec-search`
 * **MCP & Skills:** `mcp`, `mcp-install`, `skills`, `export-skills`, `prompt`, `idea`, `route`, `budget`, `provider`, `adapters`
+* **Engineering standards:** `standards list|show|install|status`
 
 ---
-
-* **Engineering standards:** `standards list|show|install|status`
 
 ### Engineering Standards
 
