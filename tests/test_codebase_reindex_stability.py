@@ -128,3 +128,47 @@ def test_linked_mention_does_not_overwrite_doc_indexed_in_another_run(tmp_path, 
     ingestor.ingest_project_tree(source_root=tmp_path / "notes", project_root=tmp_path)
 
     assert _nodes_by_id(config)[plan_id] == stored
+
+
+def _three_roots(tmp_path: Path) -> None:
+    for root, name in (("scripts", "tool.py"), ("src", "c.py"), ("tests", "test_c.py")):
+        (tmp_path / root).mkdir(exist_ok=True)
+        (tmp_path / root / name).write_text("from __future__ import annotations\nimport typing\n", encoding="utf-8")
+
+
+def _index_scope(ingestor: DomainAdapterIngestor, root: Path, scope: str) -> dict:
+    return ingestor.ingest_project_tree(source_root=root / scope, project_root=root)
+
+
+def test_shared_module_does_not_flip_between_source_scopes(tmp_path, monkeypatch):
+    """Consumer report: alternating --source roots rewrote module:* evidence + freshness every run."""
+    ingestor, config = _setup(tmp_path, monkeypatch)
+    _three_roots(tmp_path)
+    _clock(monkeypatch, "2026-01-01T00:00:00+00:00")
+    for scope in ("src", "scripts", "tests"):
+        _index_scope(ingestor, tmp_path, scope)
+    typing_node = next(n for nid, n in _nodes_by_id(config).items() if nid.startswith("module:typing"))
+    assert typing_node["evidence"] == ["scripts/tool.py"]
+    files = ["nodes.jsonl", "edges.jsonl", "patches.jsonl"]
+    before = {name: (config.memory_dir / name).read_bytes() for name in files}
+
+    _clock(monkeypatch, "2026-02-02T00:00:00+00:00")
+    for scope in ("tests", "src", "scripts", "src"):
+        assert _index_scope(ingestor, tmp_path, scope)["storage_patches_applied"] == 0
+
+    assert {name: (config.memory_dir / name).read_bytes() for name in files} == before
+
+
+def test_in_scope_evidence_is_released_when_import_is_removed(tmp_path, monkeypatch):
+    ingestor, config = _setup(tmp_path, monkeypatch)
+    _three_roots(tmp_path)
+    _clock(monkeypatch, "2026-01-01T00:00:00+00:00")
+    for scope in ("scripts", "src"):
+        _index_scope(ingestor, tmp_path, scope)
+    (tmp_path / "scripts" / "tool.py").write_text("from __future__ import annotations\n", encoding="utf-8")
+    (tmp_path / "scripts" / "other.py").write_text("import typing\n", encoding="utf-8")
+
+    _index_scope(ingestor, tmp_path, "scripts")
+
+    typing_node = next(n for nid, n in _nodes_by_id(config).items() if nid.startswith("module:typing"))
+    assert typing_node["evidence"] == ["scripts/other.py"]
