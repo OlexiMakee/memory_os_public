@@ -14,6 +14,10 @@ inputs:
     description: "Block merge if no verified command evidence bundle exists."
     required: false
     default: "true"
+  standards-base:
+    description: "Git ref to check changes against the engineering standards, e.g. github.event.pull_request.base.sha. Needs checkout with fetch-depth 0. Empty: skipped."
+    required: false
+    default: ""
   security-profile:
     description: "Security scan profile (default, private-docs, context-artifacts, docs, all)."
     required: false
@@ -81,6 +85,7 @@ runs:
         INPUT_REQUIRE_EVIDENCE: ${{ inputs.require-evidence }}
         INPUT_SECURITY_PROFILE: ${{ inputs.security-profile }}
         INPUT_MAX_CHANGED_FILES: ${{ inputs.max-changed-files }}
+        INPUT_STANDARDS_BASE: ${{ inputs.standards-base }}
         INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
         INPUT_POST_PR_COMMENT: ${{ inputs.post-pr-comment }}
       run: |
@@ -93,6 +98,9 @@ runs:
         fi
         if [ -n "$INPUT_MAX_CHANGED_FILES" ]; then
           ARGS+=(--max-changed-files "$INPUT_MAX_CHANGED_FILES")
+        fi
+        if [ -n "$INPUT_STANDARDS_BASE" ]; then
+          ARGS+=(--standards-base "$INPUT_STANDARDS_BASE")
         fi
         if [ -n "$INPUT_SARIF_FILE" ]; then
           ARGS+=(--sarif-out "$INPUT_SARIF_FILE")

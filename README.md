@@ -72,10 +72,13 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: OlexiMakee/memory_os_public@v0.2.3
         with:
           require-evidence: "true"
           max-changed-files: "10"
+          standards-base: ${{ github.event.pull_request.base.sha }}
           sarif-file: "memory-os-security.sarif"
 ```
 
@@ -87,7 +90,7 @@ All verification features — deterministic evidence gates, native **SARIF 2.1.0
 * **Verification & Security:** `validate`, `audit`, `doctor`, `spec`, `contract`, `context`, `evidence`, `review-pack`, `change-size`, `security scan`, `eval`, `release-check`
 * **Multi-Agent Coordination:** `task`, `comm`, `feed`, `handoff`, `session start|verify|stamp` (verified resumable handoffs, [`docs/SESSION_CONTINUITY.md`](src/memory_os/docs/SESSION_CONTINUITY.md)), `plan`, `dispatch`, `git-commit-safe`, `exec-indexed`, `exec-search`
 * **MCP & Skills:** `mcp`, `mcp-install`, `skills`, `export-skills`, `prompt`, `idea`, `route`, `budget`, `provider`, `adapters`
-* **Engineering standards:** `standards list|show|install|status`
+* **Engineering standards:** `standards list|show|install|status|check`
 
 ---
 
@@ -103,6 +106,20 @@ memory_os standards status    # exit 1 on drift
 ```
 
 Project-specific rules go to `AGENTS.md`, outside the block, and win on conflict.
+
+`standards check` enforces the machine-checkable items on **changed lines only**, so old code never blocks a commit. It runs in the pre-commit hook (`--staged`) and in the GitHub Action (`standards-base`). File-name rules cover every language; code rules cover Python.
+
+```bash
+memory_os standards check                  # working tree against HEAD
+memory_os standards check --base origin/main
+memory_os standards check --all            # full debt report
+```
+
+Exceptions need a reason: one line with `# standards: allow <rule>`, or the whole project in `memory_os.config.json`:
+
+```json
+{"standards": {"disabled_rules": {"stub-body": "protocol classes use empty bodies"}}}
+```
 
 ## Supported Python
 
