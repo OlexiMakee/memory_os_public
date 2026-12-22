@@ -76,7 +76,7 @@ def _now() -> str:
 
 def _git(root: Path, *args: str, strip: bool = True) -> tuple[int, str]:
     try:
-        proc = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
+        proc = subprocess.run(["git", *args], cwd=root, capture_output=True, encoding="utf-8", errors="replace", check=False)
     except OSError as exc:
         return 127, str(exc)
     return proc.returncode, proc.stdout.strip() if strip else proc.stdout

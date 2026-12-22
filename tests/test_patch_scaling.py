@@ -1,5 +1,4 @@
 import json
-import time
 from pathlib import Path
 
 import pytest
@@ -56,13 +55,22 @@ def test_edge_write_does_not_parse_patch_history(tmp_path, monkeypatch):
     _seed_history(repo, rows=5000, row_bytes=2000)
     monkeypatch.setattr(MemoryRepository, "get_patches", lambda self: pytest.fail("history was parsed"))
 
-    started = time.perf_counter()
+    parsed_rows = 0
+    real_loads = json.loads
+
+    def counting_loads(*args, **kwargs):
+        nonlocal parsed_rows
+        parsed_rows += 1
+        return real_loads(*args, **kwargs)
+
+    monkeypatch.setattr(json, "loads", counting_loads)
     repo.upsert_edge_with_protocol(_edge("fact:n1", "fact:n2"), protocol_level=3)
-    elapsed = time.perf_counter() - started
+    monkeypatch.setattr(json, "loads", real_loads)
 
     assert any(e["source"] == "fact:n1" and e["target"] == "fact:n2" for e in _read(repo._get_edges_path()))
-    # Generous bound for slow CI; benchmarks/patch_history_benchmark.py reports the real figure.
-    assert elapsed < 0.5
+    # Work is counted, not timed: shared CI runners stall for seconds.
+    # benchmarks/patch_history_benchmark.py reports the real time.
+    assert 0 < parsed_rows < 5000
 
 
 def test_patch_log_growth_is_independent_of_graph_size(tmp_path):
