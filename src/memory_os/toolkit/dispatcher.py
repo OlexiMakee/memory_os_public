@@ -517,10 +517,12 @@ class DispatcherEngine:
                 stdout=f"[dry-run] would call local LLM: {prompt[:100]}",
                 stderr="", evidence_path=None, duration_sec=0.0, dry_run=True,
             )
+        from memory_os.core.config import MemoryOSConfig
         from memory_os.core.telemetry import create_llm_service
         t0 = time.monotonic()
         try:
-            response = create_llm_service(self.config).call_llm(
+            config = MemoryOSConfig(str(self.root / "memory_os.config.json"))
+            response = create_llm_service(config).call_llm(
                 user_message=prompt,
                 system_prompt=system_prompt,
                 provider=None,   # local-first: llama_server -> llama_cpp -> ollama
