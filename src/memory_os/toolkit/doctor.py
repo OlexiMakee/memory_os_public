@@ -49,6 +49,11 @@ class DoctorService:
         evidence = self._evidence_report()
         daemon = self._daemon_report()
 
+        from memory_os.toolkit.standards_installer import StandardsInstaller
+
+        # Advisory: standards drift never makes doctor fail.
+        standards = [item.to_dict() for item in StandardsInstaller(self.config).status()]
+
         ok = (
             all(item["exists"] for item in directories)
             and all(item["exists"] for item in files)
@@ -69,6 +74,7 @@ class DoctorService:
             "disk": disk,
             "evidence": evidence,
             "daemon": daemon,
+            "standards": standards,
         }
 
     @staticmethod
@@ -251,6 +257,12 @@ def render_doctor_text(report: dict[str, Any]) -> str:
         lines.append(f"  [!] Background Daemon: Error checking PID file: {daemon['error']}")
     else:
         lines.append("  [ ] Background Daemon: STOPPED")
+
+    drift = [f"{item['component']}={item['state']}" for item in report["standards"] if not item["ok"]]
+    if drift:
+        lines.append(f"  [!] Engineering standards: {', '.join(drift)} — run 'memory_os standards install'")
+    else:
+        lines.append("  [✓] Engineering standards: installed")
 
     lines.append("")
     lines.append(

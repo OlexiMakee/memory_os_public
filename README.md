@@ -87,8 +87,22 @@ All verification features — deterministic evidence gates, native **SARIF 2.1.0
 * **Verification & Security:** `validate`, `audit`, `doctor`, `spec`, `contract`, `context`, `evidence`, `review-pack`, `change-size`, `security scan`, `eval`, `release-check`
 * **Multi-Agent Coordination:** `task`, `comm`, `feed`, `handoff`, `plan`, `dispatch`, `git-commit-safe`, `exec-indexed`, `exec-search`
 * **MCP & Skills:** `mcp`, `mcp-install`, `skills`, `export-skills`, `prompt`, `idea`, `route`, `budget`, `provider`, `adapters`
+* **Engineering standards:** `standards list|show|install|status`
 
 ---
+
+### Engineering Standards
+
+Every project gets the same baseline: a 23-section AI engineering checklist including SOLID, UNIX principles, and macOS/Windows/Linux support. `init` adds the checklist copy (`agent_context/ENGINEERING_STANDARDS.md`) and one policy node with five decision nodes; `integrate` also adds a managed block to `AGENTS.md` (and to `CLAUDE.md` when it exists and does not import `AGENTS.md`).
+
+Existing project, after upgrading the package:
+
+```bash
+memory_os standards install   # idempotent; keeps text outside the managed block
+memory_os standards status    # exit 1 on drift
+```
+
+Project-specific rules go to `AGENTS.md`, outside the block, and win on conflict.
 
 ## Supported Python
 
