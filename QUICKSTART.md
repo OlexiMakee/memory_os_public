@@ -7,7 +7,7 @@ Short path from zero to a working install. Python 3.9+.
 From a tagged release (not on PyPI yet):
 
 ```bash
-pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.4"
+pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.5"
 ```
 
 From source, for development:
