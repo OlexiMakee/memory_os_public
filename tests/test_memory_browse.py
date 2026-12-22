@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from memory_os.cli import cmd_memory_browse
+from memory_os.cli_groups.memory_cmds import cmd_memory_browse
 from memory_os.core.config import MemoryOSConfig
 
 

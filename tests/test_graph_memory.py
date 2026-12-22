@@ -17,7 +17,7 @@ from memory_os.core.config import MemoryOSConfig
 from memory_os.modules.search import MemorySearcher, VERBATIM_QUERY_SCORE
 from memory_os.modules.lifecycle import LifecycleManager, PROMOTABLE_NODE_TYPES
 from memory_os.toolkit.graph_mapper import GraphMapper
-from memory_os.toolkit.link_inferrer import (
+from memory_os.toolkit.link_scoring import (
     infer_bm25,
     infer_tags,
     infer_text,

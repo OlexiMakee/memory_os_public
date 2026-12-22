@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from memory_os.cli import cmd_resources
+from memory_os.cli_groups.system_cmds import cmd_resources
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.disk_guard import DiskGuard
 from memory_os.core.storage_tier import StorageTierAdvisor

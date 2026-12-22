@@ -13,18 +13,18 @@ def _literal_prefix(node: ast.expr) -> str:
 
 
 def test_error_prints_are_routed_to_stderr():
-    cli_path = Path(__file__).parents[1] / "src" / "memory_os" / "cli.py"
-    tree = ast.parse(cli_path.read_text(encoding="utf-8"))
+    package = Path(__file__).parents[1] / "src" / "memory_os"
     violations = []
 
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
-            continue
-        if node.func.id != "print" or not node.args:
-            continue
-        if not _literal_prefix(node.args[0]).startswith("Error"):
-            continue
-        if not any(keyword.arg == "file" for keyword in node.keywords):
-            violations.append(node.lineno)
+    for path in (package / "cli.py", *sorted((package / "cli_groups").glob("*.py"))):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            if node.func.id != "print" or not node.args:
+                continue
+            if not _literal_prefix(node.args[0]).startswith("Error"):
+                continue
+            if not any(keyword.arg == "file" for keyword in node.keywords):
+                violations.append(f"{path.name}:{node.lineno}")
 
     assert violations == []

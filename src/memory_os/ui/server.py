@@ -11,6 +11,7 @@ from memory_os.core.config import MemoryOSConfig
 from memory_os.core.logger import get_logger
 from memory_os.core.safe_id import validate_safe_id
 from memory_os.ui.data_provider import DefaultGraphDataProvider
+from memory_os.toolkit.memory_curator import MemoryCurator
 from memory_os.toolkit.memory_graph_service import MemoryGraphService
 
 logger = get_logger(__name__)
@@ -116,6 +117,9 @@ class UIHTTPRequestHandler(BaseHTTPRequestHandler):
     def _memory_service(self) -> MemoryGraphService:
         return MemoryGraphService(self.server.provider.config)
 
+    def _memory_curator(self) -> MemoryCurator:
+        return MemoryCurator(self.server.provider.config)
+
     def _memory_write_read_only(self) -> bool:
         config = self.server.provider.config
         cwd = Path.cwd().resolve()
@@ -179,30 +183,30 @@ class UIHTTPRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == '/api/memory/health':
-            service = self._memory_service()
-            self._json_response(service.health())
+            curator = self._memory_curator()
+            self._json_response(curator.health())
             return
 
         if path == '/api/memory/curate':
             qs = parse_qs(parsed.query)
             limit = int(qs.get("limit", ["10"])[0] or 10)
-            service = self._memory_service()
-            self._json_response(service.curate(limit=limit))
+            curator = self._memory_curator()
+            self._json_response(curator.curate(limit=limit))
             return
 
         if path == '/api/memory/merge-preview':
             qs = parse_qs(parsed.query)
             limit = int(qs.get("limit", ["10"])[0] or 10)
-            service = self._memory_service()
-            self._json_response(service.merge_preview(limit=limit))
+            curator = self._memory_curator()
+            self._json_response(curator.merge_preview(limit=limit))
             return
 
         if path == '/api/memory/merge-apply':
             qs = parse_qs(parsed.query)
             limit = int(qs.get("limit", ["10"])[0] or 10)
             dry_run = qs.get("dry_run", ["false"])[0].lower() in {"1", "true", "yes", "on"}
-            service = self._memory_service()
-            self._json_response(service.merge_apply(limit=limit, dry_run=dry_run))
+            curator = self._memory_curator()
+            self._json_response(curator.merge_apply(limit=limit, dry_run=dry_run))
             return
 
         if path == '/api/memory/browse':

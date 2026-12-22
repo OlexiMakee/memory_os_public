@@ -1,5 +1,4 @@
 import json
-import subprocess
 from pathlib import Path
 from io import BytesIO
 from urllib.error import HTTPError
@@ -283,7 +282,7 @@ def test_cmd_switch_space_reports_invalid_space(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
 
-    from memory_os.cli import cmd_switch_space
+    from memory_os.cli_groups.system_cmds import cmd_switch_space
 
     args = type("Args", (), {"target_space": "../../tmp"})()
     code = cmd_switch_space(args, config)

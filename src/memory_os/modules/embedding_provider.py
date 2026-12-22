@@ -43,7 +43,7 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 class EmbeddingProvider:
     """
-    Implements the Stage-1 interface expected by link_inferrer.infer_embeddings().
+    Implements the Stage-1 interface expected by link_scoring.infer_embeddings().
     """
 
     def __init__(

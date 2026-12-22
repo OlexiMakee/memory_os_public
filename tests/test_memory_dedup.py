@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
 
-from memory_os.cli import cmd_memory_dedup_candidates
+from memory_os.cli_groups.memory_cmds import cmd_memory_dedup_candidates
 from memory_os.core.config import MemoryOSConfig
-from memory_os.toolkit.memory_graph_service import MemoryGraphService
+from memory_os.toolkit.memory_curator import MemoryCurator
 
 
 def make_config(tmp_path: Path) -> MemoryOSConfig:
@@ -91,8 +91,7 @@ def test_dedup_candidates_generator_and_cli(tmp_path, capsys):
     )
     
     # Test generator method directly
-    service = MemoryGraphService(config)
-    candidates = service.get_dedup_candidates()
+    candidates = MemoryCurator(config).get_dedup_candidates()
     
     # Assertions on direct candidates list
     assert len(candidates) == 2
@@ -139,7 +138,7 @@ def test_dedup_candidates_support_focused_draft_to_verified_triage(tmp_path):
         ],
     )
 
-    candidates = MemoryGraphService(config).get_dedup_candidates(
+    candidates = MemoryCurator(config).get_dedup_candidates(
         focus_ids={"policy:draft"},
         candidate_status="verified",
         include_all_types=True,

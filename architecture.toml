@@ -20,7 +20,6 @@ subprocess = [
     "src/memory_os/toolkit/git_commit_safe.py",
     "src/memory_os/toolkit/daemon_client.py",
     "src/memory_os/toolkit/dispatcher.py",
-    "src/memory_os/cli.py",
     "src/memory_os/cli_groups/system_cmds.py",
     "src/memory_os/toolkit/daemon_housekeeping.py",
     "src/memory_os/toolkit/release_check.py",

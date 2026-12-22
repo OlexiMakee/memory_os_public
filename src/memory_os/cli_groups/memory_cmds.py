@@ -512,9 +512,9 @@ def cmd_memory_revert(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
 
 def cmd_memory_health(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.memory_graph_service import MemoryGraphService
+    from memory_os.toolkit.memory_curator import MemoryCurator
 
-    report = MemoryGraphService(config).health()
+    report = MemoryCurator(config).health()
 
     if args.format == "json":
         print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -548,9 +548,9 @@ def cmd_memory_health(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0 if report["status"] != "red" else 1
 
 def cmd_memory_curate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.memory_graph_service import MemoryGraphService
+    from memory_os.toolkit.memory_curator import MemoryCurator
 
-    report = MemoryGraphService(config).curate(limit=getattr(args, "limit", 10))
+    report = MemoryCurator(config).curate(limit=getattr(args, "limit", 10))
 
     if args.format == "json":
         print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -580,9 +580,9 @@ def cmd_memory_curate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_memory_dedup_candidates(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.memory_graph_service import MemoryGraphService
+    from memory_os.toolkit.memory_curator import MemoryCurator
 
-    candidates = MemoryGraphService(config).get_dedup_candidates(limit=getattr(args, "limit", None))
+    candidates = MemoryCurator(config).get_dedup_candidates(limit=getattr(args, "limit", None))
 
     if args.format == "json":
         # Return a simplified serializable version of candidates
@@ -615,9 +615,9 @@ def cmd_memory_dedup_candidates(args: argparse.Namespace, config: MemoryOSConfig
     return 0
 
 def cmd_memory_merge_preview(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.memory_graph_service import MemoryGraphService
+    from memory_os.toolkit.memory_curator import MemoryCurator
 
-    report = MemoryGraphService(config).merge_preview(limit=getattr(args, "limit", 10))
+    report = MemoryCurator(config).merge_preview(limit=getattr(args, "limit", 10))
 
     if args.format == "json":
         print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -637,9 +637,9 @@ def cmd_memory_merge_preview(args: argparse.Namespace, config: MemoryOSConfig) -
     return 0
 
 def cmd_memory_merge_apply(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.toolkit.memory_graph_service import MemoryGraphService
+    from memory_os.toolkit.memory_curator import MemoryCurator
 
-    report = MemoryGraphService(config).merge_apply(limit=getattr(args, "limit", 10), dry_run=getattr(args, "dry_run", False))
+    report = MemoryCurator(config).merge_apply(limit=getattr(args, "limit", 10), dry_run=getattr(args, "dry_run", False))
     success = bool(report.get("applied")) or report.get("status") in {"empty", "not_found"} or getattr(args, "dry_run", False)
 
     if args.format == "json":

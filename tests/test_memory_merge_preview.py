@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
 
-from memory_os.cli import cmd_memory_merge_preview
+from memory_os.cli_groups.memory_cmds import cmd_memory_merge_preview
 from memory_os.core.config import MemoryOSConfig
-from memory_os.toolkit.memory_graph_service import MemoryGraphService
+from memory_os.toolkit.memory_curator import MemoryCurator
 
 
 def make_config(tmp_path: Path) -> MemoryOSConfig:
@@ -36,7 +36,7 @@ def test_merge_preview_groups_semantic_duplicates(tmp_path, capsys):
         ],
     )
 
-    report = MemoryGraphService(config).merge_preview(limit=5)
+    report = MemoryCurator(config).merge_preview(limit=5)
     assert report["status"] == "ok"
     assert report["merge_groups"]
     group = report["merge_groups"][0]

@@ -1,7 +1,7 @@
 import argparse
 import json
 
-from memory_os.cli import cmd_skills
+from memory_os.cli_groups.misc_cmds import cmd_skills
 from memory_os.core.config import MemoryOSConfig
 from memory_os.toolkit.skill_registry import (
     SkillRegistryError,

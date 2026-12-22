@@ -1,6 +1,7 @@
 import argparse
 
-from memory_os.cli import build_parser, cmd_transition
+from memory_os.cli import build_parser
+from memory_os.cli_groups.memory_cmds import cmd_transition
 from memory_os.core.config import MemoryOSConfig
 
 
@@ -116,7 +117,7 @@ def test_cmd_transition_prints_status_summary(monkeypatch, tmp_path, capsys):
 def test_cmd_memory_write_records_draft_candidate(monkeypatch, tmp_path, capsys):
     import argparse
     import json
-    from memory_os.cli import cmd_memory_write
+    from memory_os.cli_groups.memory_cmds import cmd_memory_write
     from memory_os.core.config import MemoryOSConfig
 
     (tmp_path / "memory").mkdir()
