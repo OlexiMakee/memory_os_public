@@ -1,5 +1,4 @@
-import pytest
-from memory_os.cli import cmd_transition
+from memory_os.cli_groups.memory_cmds import cmd_transition
 
 def test_debug(monkeypatch):
     class DummyLifecycle:

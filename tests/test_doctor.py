@@ -2,7 +2,7 @@ import argparse
 import json
 
 from memory_os import MemoryOS, MemoryOSConfig
-from memory_os.cli import cmd_doctor
+from memory_os.cli_groups.system_cmds import cmd_doctor
 
 
 def test_doctor_json_is_structured_and_queries_database(tmp_path, monkeypatch, capsys):

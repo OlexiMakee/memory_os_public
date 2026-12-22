@@ -284,7 +284,7 @@ def cmd_triage(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.core.storage import FileSystemMemoryStorage
     from memory_os.core.repository import MemoryRepository
     from memory_os.core.config import now_local_iso
-    from memory_os.toolkit.memory_graph_service import MemoryGraphService
+    from memory_os.toolkit.memory_curator import MemoryCurator
 
     storage = FileSystemMemoryStorage()
     repository = MemoryRepository(storage, config)
@@ -309,7 +309,7 @@ def cmd_triage(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     new_events = []
     draft_ids = {str(node["id"]) for node in draft_nodes}
     similar_by_draft: dict[str, list[tuple[str, float]]] = {node_id: [] for node_id in draft_ids}
-    for candidate in MemoryGraphService(config, repository=repository).get_dedup_candidates(
+    for candidate in MemoryCurator(config, repository=repository).get_dedup_candidates(
         focus_ids=draft_ids,
         candidate_status="verified",
         include_all_types=True,

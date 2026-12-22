@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
 
-from memory_os.cli import cmd_memory_merge_apply
+from memory_os.cli_groups.memory_cmds import cmd_memory_merge_apply
 from memory_os.core.config import MemoryOSConfig
-from memory_os.toolkit.memory_graph_service import MemoryGraphService
+from memory_os.toolkit.memory_curator import MemoryCurator
 
 
 def make_config(tmp_path: Path) -> MemoryOSConfig:
@@ -42,7 +42,7 @@ def test_merge_apply_rewrites_nodes_and_edges(tmp_path, capsys):
         ],
     )
 
-    report = MemoryGraphService(config).merge_apply(limit=5, dry_run=False)
+    report = MemoryCurator(config).merge_apply(limit=5, dry_run=False)
     assert report["applied"] is True
     assert report["patch_ids"]
     assert report["applied_groups"] == 1
@@ -82,7 +82,7 @@ def test_merge_apply_dry_run_leaves_graph_unchanged(tmp_path, capsys):
     )
 
     before_nodes = (config.memory_dir / "nodes.jsonl").read_text(encoding="utf-8")
-    report = MemoryGraphService(config).merge_apply(limit=5, dry_run=True)
+    report = MemoryCurator(config).merge_apply(limit=5, dry_run=True)
     after_nodes = (config.memory_dir / "nodes.jsonl").read_text(encoding="utf-8")
     assert report["applied"] is False
     assert report["applied_groups"] == 1

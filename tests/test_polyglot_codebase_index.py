@@ -6,7 +6,8 @@ import json
 import sys
 from pathlib import Path
 
-from memory_os.cli import build_parser, cmd_codebase
+from memory_os.cli import build_parser
+from memory_os.cli_groups.spec_cmds import cmd_codebase
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.polyglot_adapters import extract_js_ts_symbols
 from memory_os.core.safe_id import node_id_slug

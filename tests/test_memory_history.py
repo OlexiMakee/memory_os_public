@@ -94,7 +94,7 @@ def test_memory_history_show_reports_replacement_links(tmp_path):
 
 def test_memory_history_show_superseded_details_with_reason(tmp_path, capsys):
     import argparse
-    from memory_os.cli import cmd_memory_show
+    from memory_os.cli_groups.memory_cmds import cmd_memory_show
 
     config = make_config(tmp_path)
     _write_jsonl(

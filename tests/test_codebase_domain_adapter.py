@@ -1,7 +1,8 @@
 import json
 from pathlib import Path
 
-from memory_os.cli import build_parser, cmd_codebase
+from memory_os.cli import build_parser
+from memory_os.cli_groups.spec_cmds import cmd_codebase
 from memory_os.core.adapters import AstDomainAdapter, CodebaseDomainAdapter, DomainAdapterIngestor, DomainAdapterRegistry, GrepDomainAdapter, IDomainAdapter
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.repository import MemoryRepository

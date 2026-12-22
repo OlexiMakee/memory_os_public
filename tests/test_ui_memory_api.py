@@ -205,7 +205,7 @@ def test_ui_memory_api_exposes_runtime_signals(tmp_path, monkeypatch):
         def run(self, suite):
             return {"ok": True, "recall_at_5": 1.0, "pass_threshold": 1.0}
 
-    monkeypatch.setattr("memory_os.toolkit.memory_graph_service.EvalRunner", FakeEvalRunner, raising=False)
+    monkeypatch.setattr("memory_os.toolkit.memory_curator.EvalRunner", FakeEvalRunner, raising=False)
 
     server = MemoryOSServer(("127.0.0.1", 0), UIHTTPRequestHandler, DefaultGraphDataProvider(config))
     thread = threading.Thread(target=server.serve_forever, daemon=True)

@@ -10,7 +10,7 @@ import pytest
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.patch import PatchValidationError, RelationPatchStore
 from memory_os.core.storage import FileSystemMemoryStorage
-from memory_os.toolkit import link_inferrer
+from memory_os.toolkit import link_scoring
 from memory_os.toolkit.link_inferrer import LinkInferrer
 
 WORDS = ["payment", "invoice", "customer", "pipeline", "reporting", "billing", "onboard", "pricing",
@@ -135,8 +135,8 @@ def test_scoped_run_touches_only_focus_edges_and_scores_linearly(tmp_path, metho
             return func(*args, **kwargs)
         return wrapper
 
-    monkeypatch.setattr(link_inferrer, "_text_score", counted(link_inferrer._text_score))
-    monkeypatch.setattr(link_inferrer._BM25, "score", counted(link_inferrer._BM25.score))
+    monkeypatch.setattr(link_scoring, "_text_score", counted(link_scoring._text_score))
+    monkeypatch.setattr(link_scoring._BM25, "score", counted(link_scoring._BM25.score))
     assert LinkInferrer(config).run(method=method, resource_mode="quiet", min_score=0.3, focus_nodes=[focus]) == 0
 
     edges = _read(config.memory_dir / "edges.jsonl")

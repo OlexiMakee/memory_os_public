@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from memory_os.core.config import MemoryOSConfig
+from memory_os.toolkit.memory_curator import MemoryCurator
 from memory_os.toolkit.memory_graph_service import MemoryGraphService
 
 
@@ -53,11 +54,11 @@ def test_service_health_curate_and_browse(tmp_path, monkeypatch):
         def run(self, suite):
             return {"ok": True, "recall_at_5": 1.0, "pass_threshold": 1.0}
 
-    monkeypatch.setattr("memory_os.toolkit.memory_graph_service.EvalRunner", FakeEvalRunner, raising=False)
+    monkeypatch.setattr("memory_os.toolkit.memory_curator.EvalRunner", FakeEvalRunner, raising=False)
 
     service = MemoryGraphService(config)
-    health = service.health()
-    curate = service.curate(limit=5)
+    health = MemoryCurator(config).health()
+    curate = MemoryCurator(config).curate(limit=5)
     browse = service.browse(node_id="fact:root", depth=1, limit=2, neighbors=2, edges_limit=2)
 
     assert health["status"] == "green"
