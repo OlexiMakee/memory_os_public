@@ -1,14 +1,17 @@
+import errno
 import json
 import os
 import hashlib
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 from collections.abc import Iterator
 from contextlib import contextmanager
 from memory_os.core.interfaces import IMemoryStorage
 from memory_os.core.logger import get_logger
 
 logger = get_logger(__name__)
+
+_READ_ONLY_ERRNOS = (errno.EACCES, errno.EPERM, errno.EROFS)
 
 class FileSystemMemoryStorage(IMemoryStorage):
     """Concrete implementation of IMemoryStorage using the local filesystem with flock concurrency control."""
@@ -24,10 +27,32 @@ class FileSystemMemoryStorage(IMemoryStorage):
             return
 
         from memory_os.core.file_lock import locked_file
-        filepath.parent.mkdir(parents=True, exist_ok=True)
         lock_path = filepath.parent / f".{filepath.name}.lock"
-        with open(lock_path, "a+", encoding="utf-8") as lock_file, locked_file(lock_file, exclusive=mode != "sh"):
+        if mode == "sh":
+            handle = self._open_reader_lock(lock_path)
+            if handle is None:
+                yield
+                return
+        else:
+            filepath.parent.mkdir(parents=True, exist_ok=True)
+            handle = open(lock_path, "a+", encoding="utf-8")
+        with handle, locked_file(handle, exclusive=mode != "sh"):
             yield
+
+    @staticmethod
+    def _open_reader_lock(lock_path: Path) -> IO[str] | None:
+        """Lock file for a shared lock, or None where this process may not create one."""
+        try:
+            return open(lock_path, "a+", encoding="utf-8")
+        except OSError as exc:
+            if exc.errno not in _READ_ONLY_ERRNOS:
+                raise
+        # Another user's writer may still hold this lock; a read-only handle is enough to wait for it.
+        try:
+            return open(lock_path, encoding="utf-8")
+        except (FileNotFoundError, PermissionError):
+            # Reading without a lock is safe enough: rewrites are atomic renames and a half-appended row is skipped.
+            return None
 
     def load_jsonl(self, filepath: Path) -> list[dict[str, Any]]:
         with self.locked(filepath, "sh"):

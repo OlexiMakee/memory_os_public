@@ -32,6 +32,8 @@ def cmd_backup(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     except BackupError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
+    if report.get("rotated"):
+        print(f"removed {len(report['rotated'])} old backup(s), see backup_keep in the config", file=sys.stderr)
     print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else text)
     return 0
 
@@ -41,7 +43,7 @@ def register_backup_parser(subparsers: Any) -> None:
     actions = parser.add_subparsers(dest="backup_action", required=True)
 
     create = actions.add_parser("create", help="Write a zip with checksums; prints its path.")
-    create.add_argument("--output", help="Target file (default: <memory_dir>/backups/memory-<time>.zip).")
+    create.add_argument("--output", help="Target file (default: <memory_dir>/backups/memory-<time>.zip, where only the newest backup_keep files stay).")
 
     verify = actions.add_parser("verify", help="Check a backup without changing anything.")
     verify.add_argument("file")

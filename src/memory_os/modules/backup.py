@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -17,11 +18,16 @@ from typing import Any
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.core import MemoryOS, check_schema_version
 from memory_os.core.exceptions import StorageError
+from memory_os.core.logger import get_logger
 from memory_os.core.storage import FileSystemMemoryStorage
+
+logger = get_logger(__name__)
 
 FORMAT_VERSION = 1
 MANIFEST = "manifest.json"
 _CHUNK = 1024 * 1024
+# Exactly the names create() generates: rotation must never touch a file the user named or put here.
+_AUTO_NAME = re.compile(r"memory-\d{8}T\d{12}Z\.zip")
 
 
 class BackupError(StorageError):
@@ -57,8 +63,29 @@ class MemoryBackup:
             if path.is_file() and not path.name.startswith(".")
         }
 
-    def create(self, output: Path | None = None) -> dict[str, Any]:
+    def _rotate(self, keep: int, protected: Path | None) -> list[str]:
+        if keep == 0:
+            return []
+        # The name starts with the UTC time, so name order is age order.
+        automatic = sorted(p for p in self.backup_dir.iterdir() if p.is_file() and _AUTO_NAME.fullmatch(p.name))
+        rotated = []
+        for path in automatic[:-keep]:
+            if protected is not None and path.samefile(protected):
+                continue
+            try:
+                path.unlink()
+            except OSError as exc:
+                # The new backup is already written; an undeletable old one must not turn that into a failure.
+                logger.warning(f"old backup not removed: {exc}")
+                continue
+            rotated.append(str(path))
+        return rotated
+
+    def create(self, output: Path | None = None, protected: Path | None = None) -> dict[str, Any]:
+        """Write a backup. One with an automatic name rotates out the oldest such backups, except `protected`."""
         created_at = datetime.now(UTC)
+        keep = self.config.backup_keep
+        automatic = output is None
         if output is None:
             output = self.backup_dir / f"memory-{created_at:%Y%m%dT%H%M%S%fZ}.zip"
         if output.exists():
@@ -99,7 +126,8 @@ class MemoryBackup:
             os.replace(partial, output)
         finally:
             partial.unlink(missing_ok=True)
-        return {"path": str(output), **manifest}
+        rotated = self._rotate(keep, protected) if automatic else []
+        return {"path": str(output), "rotated": rotated, **manifest}
 
     def verify(self, path: Path) -> dict[str, Any]:
         """Check the archive against its manifest and this project. Returns the manifest."""
@@ -148,11 +176,13 @@ class MemoryBackup:
             manifest = self._unpack(path, Path(tmp))
             current = self._data_files()
             removed = sorted(current.keys() - manifest["files"].keys())
-            report = {"restored": list(manifest["files"]), "removed": removed, "previous_state": None}
+            report = {"restored": list(manifest["files"]), "removed": removed, "previous_state": None, "rotated": []}
             if dry_run:
                 return report
             if current or self.config.db_path.exists():
-                report["previous_state"] = self.create()["path"]
+                previous = self.create(protected=path)
+                report["previous_state"] = previous["path"]
+                report["rotated"] = previous["rotated"]
             root = self.config.root_dir.resolve()
             for index, name in enumerate(manifest["files"]):
                 extracted = Path(tmp) / str(index)
