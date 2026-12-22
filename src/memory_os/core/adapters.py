@@ -609,21 +609,41 @@ def _is_own_file_node(node_id: str, node: dict[str, Any]) -> bool:
     return len(evidence) == 1 and node_id == f"file:{node_id_slug(str(evidence[0]))}"
 
 
+def _evidence_key(node: dict[str, Any]) -> list[str]:
+    return [str(e) for e in node.get("evidence") or []]
+
+
+def _evidence_in_scope(node: dict[str, Any], scope: str) -> bool:
+    """True when every evidence path lies under the indexed --source scope ("" = whole project)."""
+    if not scope:
+        return True
+    prefix = scope.rstrip("/") + "/"
+    return all(path == scope or path.startswith(prefix) for path in _evidence_key(node))
+
+
 def _resolve_emissions(
-    node_id: str, candidates: list[dict[str, Any]], stored: dict[str, Any]
+    node_id: str, candidates: list[dict[str, Any]], stored: dict[str, Any], scope: str = ""
 ) -> dict[str, Any] | None:
     """Pick one payload per node id per run, independent of file iteration order.
 
     A file's own node beats "Linked file" mentions from other files, also across
     runs with different --source scopes; otherwise the lexicographically first
     evidence wins, so shared nodes (module:typing) do not flip with emit order.
+
+    Stored evidence outside this run's scope cannot be re-checked here, so it is
+    kept while it still sorts first: indexing src/ then tests/ then src/ again
+    no longer flips module:__future__ between roots. Evidence inside the scope
+    is recomputed, so a file that dropped the import releases its claim.
     """
     own = [c for c in candidates if _is_own_file_node(node_id, c)]
     if own:
         return own[0]
     if stored and _is_own_file_node(node_id, stored):
         return None
-    return min(candidates, key=lambda c: [str(e) for e in c.get("evidence") or []])
+    best = min(candidates, key=_evidence_key)
+    if stored and not _evidence_in_scope(stored, scope) and _evidence_key(stored) <= _evidence_key(best):
+        return None
+    return best
 
 
 class DomainAdapterIngestor:
@@ -750,6 +770,8 @@ class DomainAdapterIngestor:
                 for edge in storage.load_jsonl(self.repository._get_edges_path())
             }
             baseline_nodes = {nid: dict(node) for nid, node in nodes.items()}
+            scope = source_root.relative_to(project_root).as_posix()
+            scope = "" if scope == "." else scope
             baseline_edges = {key: dict(edge) for key, edge in edges.items()}
             emissions: dict[str, list[dict[str, Any]]] = defaultdict(list)
             for patch in patches:
@@ -790,7 +812,7 @@ class DomainAdapterIngestor:
 
             for node_id, candidates in emissions.items():
                 stored = nodes.get(node_id, {})
-                winner = _resolve_emissions(node_id, candidates, stored)
+                winner = _resolve_emissions(node_id, candidates, stored, scope)
                 if winner is not None:
                     nodes[node_id] = _merge_keeping_freshness(stored, winner)
 
