@@ -1,22 +1,70 @@
-{"id": "retrieves-task-queue", "query": "TaskQueue", "expected_node_id_substring": "TaskQueue"}
-{"id": "retrieves-config-class", "query": "MemoryOSConfig", "expected_node_id_substring": "MemoryOSConfig"}
-{"id": "retrieves-search-module", "query": "search.py", "expected_node_id_substring": "search.py"}
-{"id": "retrieves-memory-graph-schema", "query": "nodes jsonl edges jsonl graph schema", "expected_node_id_substring": "arch:memory-graph-schema"}
-{"id": "retrieves-agent-registry", "query": "tmux_target risk_max system_prompt_file agent registry", "expected_node_id_substring": "arch:agent-registry"}
-{"id": "retrieves-task-lifecycle", "query": "done blocked inbox STATUS_REPORT task lifecycle", "expected_node_id_substring": "arch:task-lifecycle"}
-{"id": "retrieves-open-items", "query": "recall at five retrieval eval open items", "expected_node_id_substring": "strategy:open-items-20260701"}
-{"id": "retrieves-collaboration-protocol", "query": "implementation tests knowledge curation swarm coordination tmux audit", "expected_node_id_substring": "strategy:collab-agy-codex"}
-{"id": "retrieves-strategy-roadmap", "query": "graph write path integrity confidence eval gates patch backed writes", "expected_node_id_substring": "strategy:consensus-2026-2027"}
-{"id": "retrieves-swarm-testing", "query": "tmux live pane driver deterministic fake agent e2e release gate", "expected_node_id_substring": "strategy:swarm-testing-architecture"}
-{"id": "retrieves-core-layout", "query": "repository patch relation patch store search lifecycle validator", "expected_node_id_substring": "arch:memory-os-core-layout"}
-{"id": "retrieves-memory-maintenance", "query": "memory maintenance graph write path confidence eval gates roadmap", "expected_node_id_substring": "strategy:consensus-2026-2027"}
-{"id": "retrieves-swarm-protocol", "query": "agent_comm inbox jsonl fallback STATUS_REPORT send keys pane delivery", "expected_node_id_substring": "arch:swarm-protocol"}
-{"id": "retrieves-daemon-ipc-roadmap", "query": "daemon IPC contract graph write path confidence eval gates local action brain lora runtime", "expected_node_id_substring": "strategy:consensus-2026-2027"}
-{"id": "retrieves-jsonl-sqlite-index", "query": "SQLite FTS5 derived index sync JSONL source of truth graph_nodes", "expected_node_id_substring": "arch:memory-graph-schema"}
-{"id": "retrieves-agent-context-task-events", "query": "task_events jsonl feed watch inbox done signal task survives restart", "expected_node_id_substring": "arch:task-lifecycle"}
-{"id": "retrieves-agent-capability-registry", "query": "cost_class context_window risk_max capabilities system prompt file local router qwen3", "expected_node_id_substring": "arch:agent-registry"}
-{"id": "retrieves-core-toolkit-modules", "query": "toolkit dispatcher link_inferrer graph_mapper compactor lifecycle repository patch", "expected_node_id_substring": "arch:memory-os-core-layout"}
-{"id": "retrieves-codex-agy-roles", "query": "codex implementation agy architecture review knowledge curation collaboration protocol", "expected_node_id_substring": "strategy:collab-agy-codex"}
-{"id": "retrieves-release-gate-testing", "query": "deterministic fake agent e2e suite release gate live tmux smoke tests", "expected_node_id_substring": "strategy:swarm-testing-architecture"}
-{"id": "retrieves-memory-architecture-any", "query": "memory architecture graph schema source layout modules repository edges", "expected_any": ["arch:memory-graph-schema", "arch:memory-os-core-layout"]}
-{"id": "negative-schema-not-collab", "query": "nodes edges freshness evidence trust status graph schema", "expected_node_id_substring": "arch:memory-graph-schema", "expect_absent_substring": "strategy:collab-agy-codex"}
+{"id": "identifier-01", "category": "identifier", "query": "calculate_shipping", "expected_ids": ["function:calculate_shipping"]}
+{"id": "identifier-02", "category": "identifier", "query": "InventoryReservation", "expected_ids": ["class:InventoryReservation"]}
+{"id": "identifier-03", "category": "identifier", "query": "MAX_UPLOAD_MB", "expected_ids": ["config:MAX_UPLOAD_MB"]}
+{"id": "identifier-04", "category": "identifier", "query": "FEATURE_NEW_CHECKOUT", "expected_ids": ["config:FEATURE_NEW_CHECKOUT"]}
+{"id": "identifier-05", "category": "identifier", "query": "invoice.py", "expected_ids": ["file:src/billing/invoice.py"]}
+{"id": "identifier-06", "category": "identifier", "query": "src/catalog/search_index.py", "expected_ids": ["file:src/catalog/search_index.py"]}
+{"id": "identifier-07", "category": "identifier", "query": "pg_restore", "expected_ids": ["runbook:restore-backup"]}
+{"id": "identifier-08", "category": "identifier", "query": "Idempotency-Key", "expected_ids": ["decision:orders-idempotency-key"]}
+{"id": "identifier-09", "category": "identifier", "query": "deployctl rollback", "expected_ids": ["runbook:rollback-deploy"]}
+{"id": "identifier-10", "category": "identifier", "query": "decision:monolith-first", "expected_ids": ["decision:monolith-first"]}
+{"id": "keywords-01", "category": "keywords", "query": "postgres mysql orders", "expected_ids": ["decision:postgres-over-mysql"]}
+{"id": "keywords-02", "category": "keywords", "query": "redis ttl product pages", "expected_ids": ["decision:redis-cache-aside"]}
+{"id": "keywords-03", "category": "keywords", "query": "webhook queue disk checkout", "expected_ids": ["incident:checkout-outage"]}
+{"id": "keywords-04", "category": "keywords", "query": "refresh tokens hashed rotated", "expected_ids": ["decision:jwt-short-lived"]}
+{"id": "keywords-05", "category": "keywords", "query": "clock drift token validation", "expected_ids": ["gotcha:jwt-clock-skew"]}
+{"id": "keywords-06", "category": "keywords", "query": "roles viewer editor admin", "expected_ids": ["decision:rbac-over-acl"]}
+{"id": "keywords-07", "category": "keywords", "query": "integer minor units currency", "expected_ids": ["rule:money-integers"]}
+{"id": "keywords-08", "category": "keywords", "query": "playwright cypress", "expected_ids": ["decision:playwright-e2e"]}
+{"id": "keywords-09", "category": "keywords", "query": "slow queries logged weekly", "expected_ids": ["fact:slow-query-threshold"]}
+{"id": "keywords-10", "category": "keywords", "query": "vault rotate keys", "expected_ids": ["runbook:rotate-api-keys"]}
+{"id": "keywords-11", "category": "keywords", "query": "openssl node build", "expected_ids": ["gotcha:node-version-mismatch"]}
+{"id": "keywords-12", "category": "keywords", "query": "translations fallback english", "expected_ids": ["decision:locale-fallback"]}
+{"id": "question-01", "category": "question", "query": "why did we pick PostgreSQL for orders", "expected_ids": ["decision:postgres-over-mysql"]}
+{"id": "question-02", "category": "question", "query": "how do I roll back a release", "expected_ids": ["runbook:rollback-deploy"]}
+{"id": "question-03", "category": "question", "query": "how long are access tokens valid", "expected_ids": ["decision:jwt-short-lived"]}
+{"id": "question-04", "category": "question", "query": "why was Kafka rejected", "expected_ids": ["decision:kafka-rejected"]}
+{"id": "question-05", "category": "question", "query": "what happens when Stripe resends an event", "expected_ids": ["gotcha:stripe-retries"]}
+{"id": "question-06", "category": "question", "query": "how long does the full CI take", "expected_ids": ["fact:ci-duration"]}
+{"id": "question-07", "category": "question", "query": "when can a feature flag be removed", "expected_ids": ["rule:feature-flag-cleanup"]}
+{"id": "question-08", "category": "question", "query": "which modules may talk to each other", "expected_ids": ["architecture:module-boundaries"]}
+{"id": "question-09", "category": "question", "query": "how do I add a NOT NULL column to a big table", "expected_ids": ["gotcha:orders-migration-lock"]}
+{"id": "question-10", "category": "question", "query": "what are the support hours", "expected_ids": ["fact:support-hours"]}
+{"id": "question-11", "category": "question", "query": "why did two customers buy the same last item", "expected_ids": ["gotcha:inventory-oversell"]}
+{"id": "question-12", "category": "question", "query": "can I put an email in analytics events", "expected_ids": ["rule:pii-in-analytics"]}
+{"id": "paraphrase-01", "category": "paraphrase", "query": "undo a bad deployment", "expected_ids": ["runbook:rollback-deploy"]}
+{"id": "paraphrase-02", "category": "paraphrase", "query": "refund deadline", "expected_ids": ["fact:refund-window"]}
+{"id": "paraphrase-03", "category": "paraphrase", "query": "login expires too quickly", "expected_ids": ["decision:jwt-short-lived"]}
+{"id": "paraphrase-04", "category": "paraphrase", "query": "recover lost data from last night", "expected_ids": ["runbook:restore-backup"]}
+{"id": "paraphrase-05", "category": "paraphrase", "query": "thundering herd", "expected_ids": ["gotcha:cache-stampede"]}
+{"id": "paraphrase-06", "category": "paraphrase", "query": "microservices", "expected_ids": ["decision:monolith-first"]}
+{"id": "paraphrase-07", "category": "paraphrase", "query": "double charging a customer", "expected_ids": ["decision:orders-idempotency-key"]}
+{"id": "paraphrase-08", "category": "paraphrase", "query": "right to be forgotten", "expected_ids": ["fact:gdpr-erasure"]}
+{"id": "paraphrase-09", "category": "paraphrase", "query": "picture thumbnails", "expected_ids": ["decision:image-cdn"]}
+{"id": "paraphrase-10", "category": "paraphrase", "query": "unstable tests", "expected_ids": ["rule:flaky-tests"]}
+{"id": "inflection-01", "category": "inflection", "query": "migration scripts reversible", "expected_ids": ["rule:migrations-reversible"]}
+{"id": "inflection-02", "category": "inflection", "query": "partitioning the orders table", "expected_ids": ["fact:orders-table-partitioned"]}
+{"id": "inflection-03", "category": "inflection", "query": "cached product page", "expected_ids": ["decision:redis-cache-aside"]}
+{"id": "inflection-04", "category": "inflection", "query": "rotating an API key", "expected_ids": ["runbook:rotate-api-keys"]}
+{"id": "inflection-05", "category": "inflection", "query": "image upload limit", "expected_ids": ["config:MAX_UPLOAD_MB"]}
+{"id": "inflection-06", "category": "inflection", "query": "logging passwords", "expected_ids": ["rule:no-secrets-in-logs"]}
+{"id": "inflection-07", "category": "inflection", "query": "rounding invoice lines", "expected_ids": ["fact:currency-rounding"]}
+{"id": "inflection-08", "category": "inflection", "query": "resize product image", "expected_ids": ["decision:image-cdn"]}
+{"id": "ukrainian-01", "category": "ukrainian", "query": "рахунки-фактури PDF", "expected_ids": ["decision:uk-knyzhka"]}
+{"id": "ukrainian-02", "category": "ukrainian", "query": "доставка Новою поштою", "expected_ids": ["decision:uk-nova-poshta"]}
+{"id": "ukrainian-03", "category": "ukrainian", "query": "кирилиця в назві товару", "expected_ids": ["gotcha:uk-cyrillic-slug"]}
+{"id": "ukrainian-04", "category": "ukrainian", "query": "знижка 40 відсотків", "expected_ids": ["fact:uk-discount-limit"]}
+{"id": "ukrainian-05", "category": "ukrainian", "query": "черговий канал інциденту", "expected_ids": ["runbook:uk-incident"]}
+{"id": "ukrainian-06", "category": "ukrainian", "query": "звіт UTC", "expected_ids": ["gotcha:uk-timezone-reports"]}
+{"id": "ukrainian-07", "category": "ukrainian", "query": "хто переглядає pull request", "expected_ids": ["rule:uk-code-review"]}
+{"id": "ukrainian-inflection-01", "category": "ukrainian-inflection", "query": "максимальна знижка для клієнта", "expected_ids": ["fact:uk-discount-limit"]}
+{"id": "ukrainian-inflection-02", "category": "ukrainian-inflection", "query": "тариф Нової пошти", "expected_ids": ["decision:uk-nova-poshta"]}
+{"id": "ukrainian-inflection-03", "category": "ukrainian-inflection", "query": "що робити під час аварій", "expected_ids": ["runbook:uk-incident"]}
+{"id": "ukrainian-inflection-04", "category": "ukrainian-inflection", "query": "загублені замовлення у звітах", "expected_ids": ["gotcha:uk-timezone-reports"]}
+{"id": "ukrainian-inflection-05", "category": "ukrainian-inflection", "query": "транслітерація назв товарів", "expected_ids": ["gotcha:uk-cyrillic-slug"]}
+{"id": "ukrainian-inflection-06", "category": "ukrainian-inflection", "query": "рахунок-фактура українською", "expected_ids": ["decision:uk-knyzhka"]}
+{"id": "ukrainian-inflection-07", "category": "ukrainian-inflection", "query": "правила перегляду коду", "expected_ids": ["rule:uk-code-review"]}
+{"id": "outdated-01", "category": "outdated", "query": "orders database", "expected_ids": ["decision:postgres-over-mysql"], "absent_ids": ["decision:mongo-orders-old"]}
+{"id": "outdated-02", "category": "outdated", "query": "MongoDB", "absent_ids": ["decision:mongo-orders-old"]}
+{"id": "outdated-03", "category": "outdated", "query": "session cookie", "expected_ids": ["fact:session-cookie-flags"], "absent_ids": ["decision:sessions-in-memory-old"]}
+{"id": "outdated-04", "category": "outdated", "query": "user sessions server memory", "absent_ids": ["decision:sessions-in-memory-old"]}

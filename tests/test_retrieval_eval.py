@@ -5,6 +5,7 @@ from memory_os.core.config import MemoryOSConfig
 from memory_os.core.repository import MemoryRepository
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.modules.search import MemorySearcher
+from memory_os.toolkit.eval_runner import EvalRunner
 
 
 def _cfg(root: Path) -> MemoryOSConfig:
@@ -101,182 +102,6 @@ def test_curated_memory_recall_at_5(tmp_path):
     assert recall_at_5 == 1.0, misses
 
 
-def test_retrieval_eval_uses_top_5_results(tmp_path, monkeypatch):
-    from memory_os.toolkit.eval_runner import EvalRunner
-
-    config_path = tmp_path / "memory_os.config.json"
-    config_path.write_text(json.dumps({"version": "0.1"}), encoding="utf-8")
-    config = _cfg(tmp_path)
-
-    evals_dir = tmp_path / "evals" / "retrieval-relevance"
-    evals_dir.mkdir(parents=True)
-    (evals_dir / "config.json").write_text(
-        json.dumps({"kind": "local", "pass_threshold": 1.0}),
-        encoding="utf-8",
-    )
-    (evals_dir / "cases.jsonl").write_text(
-        json.dumps({"id": "case-1", "query": "needle", "expected_node_id_substring": "target"}) + "\n",
-        encoding="utf-8",
-    )
-
-    calls = []
-
-    class FakeSearcher:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def search_memory(self, query, depth=1):
-            calls.append(depth)
-            return [
-                {"id": f"node-{idx}", "summary": f"node {idx}"}
-                for idx in range(5)
-            ] + [{"id": "target-node", "summary": "node 5"}]
-
-    monkeypatch.setattr("memory_os.toolkit.eval_runner.EVALS_DIR", tmp_path / "evals")
-    monkeypatch.setattr("memory_os.toolkit.eval_runner.MemorySearcher", FakeSearcher)
-
-    result = EvalRunner(config).run("retrieval-relevance")
-
-    assert result["metric"] == "recall@5/precision@5"
-    assert result["recall_at_5"] == 0.0
-    assert result["precision_at_5"] == 0.0
-    assert result["pass_rate"] == 0.0
-    assert calls == [0]
-
-
-def test_retrieval_eval_supports_expected_any_and_precision_at_5(tmp_path, monkeypatch):
-    from memory_os.toolkit.eval_runner import EvalRunner
-
-    config_path = tmp_path / "memory_os.config.json"
-    config_path.write_text(json.dumps({"version": "0.1"}), encoding="utf-8")
-    config = _cfg(tmp_path)
-
-    evals_dir = tmp_path / "evals" / "retrieval-relevance"
-    evals_dir.mkdir(parents=True)
-    (evals_dir / "config.json").write_text(
-        json.dumps({"kind": "local", "pass_threshold": 1.0}),
-        encoding="utf-8",
-    )
-    (evals_dir / "cases.jsonl").write_text(
-        json.dumps(
-            {
-                "id": "case-expected-any",
-                "query": "architecture memory",
-                "expected_any": ["arch:memory-graph-schema", "strategy:consensus-2026-2027"],
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-    class FakeSearcher:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def search_memory(self, query, depth=1):
-            return [
-                {"id": "arch:memory-graph-schema", "summary": "schema"},
-                {"id": "unrelated-1", "summary": "other"},
-                {"id": "strategy:consensus-2026-2027", "summary": "roadmap"},
-                {"id": "unrelated-2", "summary": "other"},
-                {"id": "unrelated-3", "summary": "other"},
-            ]
-
-    monkeypatch.setattr("memory_os.toolkit.eval_runner.EVALS_DIR", tmp_path / "evals")
-    monkeypatch.setattr("memory_os.toolkit.eval_runner.MemorySearcher", FakeSearcher)
-
-    result = EvalRunner(config).run("retrieval-relevance")
-
-    assert result["ok"] is True
-    assert result["recall_at_5"] == 1.0
-    assert result["precision_at_5"] == 0.4
-    assert result["cases"][0]["expected_any"] == ["arch:memory-graph-schema", "strategy:consensus-2026-2027"]
-
-
-def test_retrieval_eval_supports_absent_substring_negative_cases(tmp_path, monkeypatch):
-    from memory_os.toolkit.eval_runner import EvalRunner
-
-    config_path = tmp_path / "memory_os.config.json"
-    config_path.write_text(json.dumps({"version": "0.1"}), encoding="utf-8")
-    config = _cfg(tmp_path)
-
-    evals_dir = tmp_path / "evals" / "retrieval-relevance"
-    evals_dir.mkdir(parents=True)
-    (evals_dir / "config.json").write_text(
-        json.dumps({"kind": "local", "pass_threshold": 1.0}),
-        encoding="utf-8",
-    )
-    (evals_dir / "cases.jsonl").write_text(
-        "\n".join(
-            [
-                json.dumps({"id": "negative-pass", "query": "schema", "expect_absent_substring": "stale-lowconf"}),
-                json.dumps({"id": "negative-fail", "query": "schema", "expect_absent_substring": "forbidden-node"}),
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-    class FakeSearcher:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def search_memory(self, query, depth=1):
-            return [{"id": "forbidden-node", "summary": "should not be in top results"}]
-
-    monkeypatch.setattr("memory_os.toolkit.eval_runner.EVALS_DIR", tmp_path / "evals")
-    monkeypatch.setattr("memory_os.toolkit.eval_runner.MemorySearcher", FakeSearcher)
-
-    result = EvalRunner(config).run("retrieval-relevance")
-
-    assert result["recall_at_5"] == 0.0
-    assert result["precision_at_5"] == 0.0
-    assert result["pass_rate"] == 0.5
-    assert result["cases"][0]["passed"] is True
-    assert result["cases"][1]["passed"] is False
-
-
-def test_retrieval_eval_suite_metadata_includes_runtime_focus(tmp_path, monkeypatch):
-    from memory_os.toolkit.eval_runner import EvalRunner
-
-    config_path = tmp_path / "memory_os.config.json"
-    config_path.write_text(json.dumps({"version": "0.1"}), encoding="utf-8")
-    config = _cfg(tmp_path)
-
-    suite_dir = tmp_path / "evals" / "retrieval-relevance"
-    suite_dir.mkdir(parents=True)
-    (suite_dir / "config.json").write_text(
-        json.dumps({
-            "kind": "local",
-            "pass_threshold": 0.66,
-            "description": "Offline retrieval relevance checks against MemorySearcher search results for the memory runtime.",
-        }),
-        encoding="utf-8",
-    )
-    (suite_dir / "cases.jsonl").write_text(
-        "\n".join(
-            json.dumps(
-                {
-                    "id": f"case-{idx}",
-                    "query": f"query {idx}",
-                    "expected_node_id_substring": "target",
-                }
-            )
-            for idx in range(12)
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr("memory_os.toolkit.eval_runner.EVALS_DIR", tmp_path / "evals")
-
-    suites = EvalRunner(config).list_suites()
-    retrieval_suite = next(item for item in suites if item["name"] == "retrieval-relevance")
-
-    assert retrieval_suite["case_count"] == 12
-    assert "memory runtime" in retrieval_suite["description"]
-
-
 def test_search_ranks_high_confidence_above_low(tmp_path):
     """Phase 3: equal lexical match — verified full-confidence node must outrank a low-confidence draft."""
     import json
@@ -309,43 +134,88 @@ def test_search_ranks_high_confidence_above_low(tmp_path):
     assert ids.index("fact:highconf-widget") < ids.index("fact:lowconf-widget")
 
 
-def test_retrieval_eval_precision_at_5_uses_returned_count_not_fixed_k(tmp_path, monkeypatch):
-    """Regression: precision@5 = relevant / top_k (fixed 5) structurally caps
-    precision at 1/5=0.2 for single-answer factual queries even when the
-    search returns exactly the one correct node and nothing else -- that's
-    perfect precision (1/1), not 20% precision. Must divide by the actual
-    number of results returned, per the standard IR definition of precision@k."""
-    from memory_os.toolkit.eval_runner import EvalRunner
-
-    config_path = tmp_path / "memory_os.config.json"
-    config_path.write_text(json.dumps({"version": "0.1"}), encoding="utf-8")
-    config = _cfg(tmp_path)
-
-    evals_dir = tmp_path / "evals" / "retrieval-relevance"
-    evals_dir.mkdir(parents=True)
-    (evals_dir / "config.json").write_text(
-        json.dumps({"kind": "local", "pass_threshold": 1.0}),
-        encoding="utf-8",
-    )
-    (evals_dir / "cases.jsonl").write_text(
-        json.dumps({"id": "single-answer", "query": "unique thing", "expected_node_id_substring": "the-one-node"}) + "\n",
-        encoding="utf-8",
-    )
+def _suite(tmp_path: Path, monkeypatch, cases: list[dict], results: list[dict]) -> EvalRunner:
+    """A suite whose searcher returns fixed results, so only the scoring is under test."""
+    suite_dir = tmp_path / "evals" / "retrieval-relevance"
+    suite_dir.mkdir(parents=True)
+    (suite_dir / "config.json").write_text(json.dumps({"kind": "local", "pass_threshold": 1.0}), encoding="utf-8")
+    _write_nodes(suite_dir / "nodes.jsonl", [])
+    _write_nodes(suite_dir / "cases.jsonl", cases)
 
     class FakeSearcher:
         def __init__(self, *args, **kwargs):
             pass
 
         def search_memory(self, query, depth=1):
-            # Only one truly relevant node exists in the whole graph, and the
-            # search correctly returns exactly it -- nothing else, no padding.
-            return [{"id": "the-one-node", "summary": "the correct answer"}]
+            assert depth == 0
+            return results
 
     monkeypatch.setattr("memory_os.toolkit.eval_runner.EVALS_DIR", tmp_path / "evals")
     monkeypatch.setattr("memory_os.toolkit.eval_runner.MemorySearcher", FakeSearcher)
+    return EvalRunner(_cfg(tmp_path))
 
-    result = EvalRunner(config).run("retrieval-relevance")
 
-    assert result["cases"][0]["precision_at_5"] == 1.0
-    assert result["precision_at_5"] == 1.0
-    assert result["recall_at_5"] == 1.0
+def test_eval_counts_only_the_top_five(tmp_path, monkeypatch):
+    results = [{"id": f"node-{idx}"} for idx in range(5)] + [{"id": "target"}]
+    runner = _suite(tmp_path, monkeypatch, [{"id": "c", "query": "q", "expected_ids": ["target"]}], results)
+
+    result = runner.run("retrieval-relevance")
+
+    assert (result["recall_at_5"], result["precision_at_5"], result["mrr"]) == (0.0, 0.0, 0.0)
+    assert result["ok"] is False
+
+
+def test_eval_scores_rank_recall_and_precision(tmp_path, monkeypatch):
+    results = [{"id": "x"}, {"id": "a"}, {"id": "y"}, {"id": "b"}]
+    runner = _suite(tmp_path, monkeypatch, [{"id": "c", "query": "q", "expected_ids": ["a", "b"]}], results)
+
+    result = runner.run("retrieval-relevance")
+
+    assert (result["recall_at_5"], result["precision_at_5"], result["mrr"]) == (1.0, 0.5, 0.5)
+
+
+def test_eval_precision_divides_by_returned_results(tmp_path, monkeypatch):
+    runner = _suite(tmp_path, monkeypatch, [{"id": "c", "query": "q", "expected_ids": ["a"]}], [{"id": "a"}])
+
+    assert runner.run("retrieval-relevance")["precision_at_5"] == 1.0
+
+
+def test_eval_fails_a_case_when_an_unwanted_node_is_returned(tmp_path, monkeypatch):
+    cases = [
+        {"id": "clean", "category": "outdated", "query": "q", "absent_ids": ["other"]},
+        {"id": "leaked", "category": "outdated", "query": "q", "absent_ids": ["old"]},
+    ]
+    runner = _suite(tmp_path, monkeypatch, cases, [{"id": "old"}])
+
+    result = runner.run("retrieval-relevance")
+
+    assert [case["passed"] for case in result["cases"]] == [True, False]
+    assert result["categories"] == {"outdated": 0.5}
+
+
+def test_shipped_suite_ignores_the_project_graph(tmp_path):
+    """The result describes the search code, so an empty project gets the same score as any other."""
+    result = EvalRunner(_cfg(tmp_path)).run("retrieval-relevance")
+
+    assert result["ok"] is True, result.get("error")
+    assert len(result["cases"]) >= 70
+    weak = {name for name, rate in result["categories"].items() if rate < 1.0}
+    assert weak <= {"paraphrase"}, [case for case in result["cases"] if not case["passed"]]
+
+
+def test_every_shipped_suite_runs(tmp_path):
+    runner = EvalRunner(_cfg(tmp_path))
+    assert [runner.run(suite["name"])["status"] for suite in runner.list_suites()] == ["ok"]
+
+
+def test_search_matches_other_word_forms(tmp_path):
+    config = _cfg(tmp_path)
+    _write_nodes(config.memory_dir / "nodes.jsonl", [
+        _node("fact:discount", "Знижка не може перевищувати 40 відсотків"),
+        _node("fact:delivery", "Доставка коштує 80 гривень"),
+    ])
+    MemoryRepository(FileSystemMemoryStorage(), config).sync_sqlite()
+
+    results = MemorySearcher(config).search_memory("максимальні знижки", depth=0)
+
+    assert [row["id"] for row in results] == ["fact:discount"]

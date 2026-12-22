@@ -1,5 +1,8 @@
 import json
-import os
+import shutil
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -7,35 +10,29 @@ from memory_os.core.config import MemoryOSConfig
 from memory_os.core.core import MemoryOS
 from memory_os.core.repository import MemoryRepository
 from memory_os.core.storage import FileSystemMemoryStorage
+from memory_os.modules.embedding_provider import LocalEmbeddingProvider
 from memory_os.modules.search import MemorySearcher
 
 
 EVALS_DIR = Path(__file__).resolve().parent / "evals"
-LLM_KEY_ENV_VARS = ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY")
 MAX_EVAL_FILE_BYTES = 10 * 1024 * 1024
+TOP_K = 5
 
 
-def _check_expected_args(expected: dict[str, Any], actual: dict[str, Any]) -> bool:
-    """
-    Check that actual args satisfy expected_args spec.
+class _CorpusConfig(MemoryOSConfig):
+    """Limits search to the suite's own graph: no global, configured or packaged memory roots."""
 
-    Each entry in expected can be:
-      "key": true         — actual must contain exactly this key
-      "label": [a, b, …]  — actual must contain at least one of the listed keys
-                            (use for synonym groups, e.g. summary/rule/fact)
-    """
-    for label, spec in expected.items():
-        if isinstance(spec, list):
-            if not any(k in actual for k in spec):
-                return False
-        else:
-            if label not in actual:
-                return False
-    return True
+    @property
+    def memory_roots(self) -> list[Path]:
+        return [self.root_dir]
+
+    @property
+    def internal_memory_dir(self) -> Path:
+        return self.root_dir / "internal"
 
 
 class EvalRunner:
-    """Runs deterministic local evals and optional LLM-judged eval suites."""
+    """Runs deterministic local eval suites."""
 
     def __init__(self, config: MemoryOSConfig):
         self.config = config
@@ -79,66 +76,8 @@ class EvalRunner:
         kind = suite_config.get("kind", "")
         pass_threshold = self._normalize_threshold(suite_config.get("pass_threshold", 1.0))
 
-        if kind == "local":
-            if suite_name == "retrieval-relevance":
-                return self._run_retrieval_relevance(suite_name, kind, pass_threshold, cases)
-            return self._error_result(
-                suite_name,
-                kind,
-                pass_threshold,
-                f"unsupported local suite: {suite_name}",
-            )
-
-        if kind == "agent_action":
-            if not self._has_llm_key() and not self._local_ollama_reachable():
-                return {
-                    "suite": suite_name,
-                    "kind": kind,
-                    "status": "skipped",
-                    "reason": "no LLM API key and no local Ollama reachable",
-                    "cases": [],
-                    "pass_rate": 0.0,
-                    "pass_threshold": pass_threshold,
-                    "ok": True,
-                }
-            return self._run_agent_action(suite_name, kind, pass_threshold, cases)
-
-        if kind == "responder_quality":
-            if not self._has_llm_key() and not self._local_ollama_reachable():
-                return {
-                    "suite": suite_name,
-                    "kind": kind,
-                    "status": "skipped",
-                    "reason": "no LLM API key and no local Ollama reachable",
-                    "cases": [],
-                    "pass_rate": 0.0,
-                    "pass_threshold": pass_threshold,
-                    "ok": True,
-                }
-            return self._run_responder_quality(suite_name, kind, pass_threshold, cases)
-
-        if kind == "llm_judge":
-            if not self._has_llm_key():
-                return {
-                    "suite": suite_name,
-                    "kind": kind,
-                    "status": "skipped",
-                    "reason": "no LLM API key configured",
-                    "cases": [],
-                    "pass_rate": 0.0,
-                    "pass_threshold": pass_threshold,
-                    "ok": True,
-                }
-            return {
-                "suite": suite_name,
-                "kind": kind,
-                "status": "skipped",
-                "reason": "LLM judge execution is not implemented",
-                "cases": [],
-                "pass_rate": 0.0,
-                "pass_threshold": pass_threshold,
-                "ok": True,
-            }
+        if kind == "local" and suite_name == "retrieval-relevance":
+            return self._run_retrieval_relevance(suite_dir, kind, pass_threshold, cases)
 
         return self._error_result(suite_name, kind, pass_threshold, f"unsupported suite kind: {kind}")
 
@@ -175,194 +114,80 @@ class EvalRunner:
             "flipped_cases": flipped,
         }
 
+    @contextmanager
+    def _corpus_searcher(self, suite_dir: Path) -> Iterator[MemorySearcher]:
+        # The suite measures the search code, so the graph is fixed. Searching the current
+        # project's graph would fail in every project that lacks the expected nodes.
+        with tempfile.TemporaryDirectory(prefix="memory_os_eval_") as tmp:
+            root = Path(tmp)
+            memory_dir = root / "memory"
+            memory_dir.mkdir()
+            shutil.copyfile(suite_dir / "nodes.jsonl", memory_dir / "nodes.jsonl")
+            (memory_dir / "edges.jsonl").touch()
+            config = _CorpusConfig(config_path=str(root / "memory_os.config.json"))
+            repository = MemoryRepository(FileSystemMemoryStorage(), config, indexer=MemoryOS(config))
+            repository.sync_sqlite()
+            yield MemorySearcher(config, repository=repository, embedding_provider=LocalEmbeddingProvider(config))
+
     def _run_retrieval_relevance(
         self,
-        suite_name: str,
+        suite_dir: Path,
         kind: str,
         pass_threshold: float,
         cases: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        searcher = MemorySearcher(
-            self.config,
-            repository=MemoryRepository(FileSystemMemoryStorage(), self.config, indexer=MemoryOS(self.config)),
-        )
-        case_results = []
-        top_k = 5
+        with self._corpus_searcher(suite_dir) as searcher:
+            case_results = [self._run_retrieval_case(searcher, case) for case in cases]
 
-        for case in cases:
-            case_id = case.get("id", "")
-            query = case.get("query", "")
-            expected = self._retrieval_expected_substrings(case)
-            absent = str(case.get("expect_absent_substring", "")).strip().lower()
-
-            if not query or (not expected and not absent):
-                case_results.append({
-                    "id": case_id,
-                    "passed": False,
-                    "detail": "missing query and expected retrieval assertion",
-                })
-                continue
-
-            try:
-                results = searcher.search_memory(query, depth=0)[:top_k]
-            except Exception as exc:
-                case_results.append({
-                    "id": case_id,
-                    "passed": False,
-                    "detail": f"search failed: {exc}",
-                })
-                continue
-
-            relevant_count = sum(1 for result in results if self._retrieval_result_matches(result, expected))
-            positive_matched = bool(expected) and relevant_count > 0
-            absent_matched = bool(absent) and any(self._retrieval_result_matches(result, [absent]) for result in results)
-            positive_ok = positive_matched if expected else True
-            absent_ok = not absent_matched if absent else True
-            matched = positive_ok and absent_ok
-            # Standard precision@k: relevant / returned, not relevant / k.
-            # Dividing by the fixed top_k regardless of how many results came
-            # back structurally caps precision at 1/5=0.2 for single-answer
-            # factual queries (the common case here) even when the search
-            # returns exactly the one correct node and nothing else --
-            # that's perfect precision, not 20% precision.
-            precision_at_5 = (relevant_count / len(results)) if (expected and results) else (0.0 if expected else None)
-            recall_at_5 = 1.0 if positive_matched else (0.0 if expected else None)
-
-            case_results.append({
-                "id": case_id,
-                "passed": matched,
-                "detail": self._retrieval_case_detail(expected, absent, positive_matched, absent_matched, top_k),
-                "recall_at_5": recall_at_5,
-                "precision_at_5": precision_at_5,
-                "expected_any": expected,
-                "expect_absent_substring": absent,
-            })
-
+        positive = [case for case in case_results if case["recall_at_5"] is not None]
+        by_category: dict[str, list[dict[str, Any]]] = {}
+        for case in case_results:
+            by_category.setdefault(case["category"], []).append(case)
         pass_rate = self._pass_rate(case_results)
-        positive_results = [case for case in case_results if case.get("recall_at_5") is not None]
-        recall_at_5 = (
-            sum(float(case.get("recall_at_5", 0.0)) for case in positive_results) / len(positive_results)
-            if positive_results else 0.0
-        )
-        precision_at_5 = (
-            sum(float(case.get("precision_at_5", 0.0)) for case in positive_results) / len(positive_results)
-            if positive_results else 0.0
-        )
         return {
-            "suite": suite_name,
+            "suite": suite_dir.name,
             "kind": kind,
             "status": "ok",
             "cases": case_results,
-            "metric": f"recall@{top_k}/precision@{top_k}",
-            "recall_at_5": recall_at_5,
-            "precision_at_5": precision_at_5,
+            "metric": f"recall@{TOP_K}/precision@{TOP_K}",
+            "recall_at_5": self._mean(positive, "recall_at_5"),
+            "precision_at_5": self._mean(positive, "precision_at_5"),
+            "mrr": self._mean(positive, "reciprocal_rank"),
+            "categories": {name: self._pass_rate(rows) for name, rows in by_category.items()},
             "pass_rate": pass_rate,
             "pass_threshold": pass_threshold,
             "ok": pass_rate >= pass_threshold,
         }
 
-    def _retrieval_expected_substrings(self, case: dict[str, Any]) -> list[str]:
-        expected_any = case.get("expected_any")
-        expected: list[str] = []
-        if isinstance(expected_any, list):
-            expected.extend(str(item).strip().lower() for item in expected_any if str(item).strip())
-        legacy = str(case.get("expected_node_id_substring", "")).strip().lower()
-        if legacy:
-            expected.append(legacy)
-        return list(dict.fromkeys(expected))
+    def _run_retrieval_case(self, searcher: MemorySearcher, case: dict[str, Any]) -> dict[str, Any]:
+        expected = case.get("expected_ids", [])
+        absent = case.get("absent_ids", [])
+        query = case.get("query", "")
+        if not query or not (expected or absent):
+            raise ValueError(f"case {case['id']} needs a query and expected_ids or absent_ids")
 
-    @staticmethod
-    def _retrieval_result_matches(result: dict[str, Any], expected: list[str]) -> bool:
-        if not expected:
-            return False
-        text = " ".join([
-            str(result.get("id", "")),
-            str(result.get("summary", "")),
-        ]).lower()
-        return any(item in text for item in expected)
-
-    @staticmethod
-    def _retrieval_case_detail(
-        expected: list[str],
-        absent: str,
-        positive_matched: bool,
-        absent_matched: bool,
-        top_k: int,
-    ) -> str:
-        parts = []
+        top_ids = [result.get("id") for result in searcher.search_memory(query, depth=0)[:TOP_K]]
+        hits = [rank for rank, node_id in enumerate(top_ids, start=1) if node_id in expected]
+        leaked = [node_id for node_id in absent if node_id in top_ids]
+        details = []
         if expected:
-            parts.append(
-                f"matched one of {expected!r}"
-                if positive_matched
-                else f"expected one of {expected!r} not found in top {top_k} results"
-            )
-        if absent:
-            parts.append(
-                f"absent substring {absent!r} not found in top {top_k} results"
-                if not absent_matched
-                else f"absent substring {absent!r} unexpectedly found in top {top_k} results"
-            )
-        return "; ".join(parts)
-
-    def _run_agent_action(
-        self,
-        suite_name: str,
-        kind: str,
-        pass_threshold: float,
-        cases: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """
-        The eval gate the candidate-LoRA promote/reject loop depends on
-        (see lora/registry.py AdapterRegistry.promote/reject): does the
-        currently configured ActionBrain pick the right action and return
-        parseable JSON for each fixture task? Today this exercises whatever
-        local-first provider is configured (no trained action-LoRA yet);
-        once one exists, point its Ollama tag at --model and re-run the
-        same suite to compare against a baseline result via 'eval compare'.
-        """
+            details.append(f"{expected} at rank {hits[0]}" if hits else f"{expected} not in top {TOP_K}: {top_ids}")
+        if leaked:
+            details.append(f"unwanted {leaked} in top {TOP_K}")
         return {
-            "suite": suite_name,
-            "kind": kind,
-            "status": "skipped",
-            "reason": "agent_brain removed in lean open-source build",
-            "cases": [],
-            "pass_rate": 0.0,
-            "pass_threshold": pass_threshold,
-            "ok": True,
+            "id": case["id"],
+            "category": case.get("category", ""),
+            "passed": bool(hits or not expected) and not leaked,
+            "detail": "; ".join(details),
+            # Relevant / returned, not relevant / k: one correct node and nothing else is full precision.
+            "precision_at_5": (len(hits) / len(top_ids) if top_ids else 0.0) if expected else None,
+            "recall_at_5": len(hits) / len(expected) if expected else None,
+            "reciprocal_rank": (1 / hits[0] if hits else 0.0) if expected else None,
         }
 
-    def _run_responder_quality(
-        self,
-        suite_name: str,
-        kind: str,
-        pass_threshold: float,
-        cases: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """
-        Checks that LocalLLMResponder generates non-empty Ukrainian responses.
-
-        Each case must provide: task, action, result_data (str or null), result_ok (bool).
-        Optional: result_error (str). The responder is called with a mock ActionResult
-        and the response is checked for basic Ukrainian language quality signals.
-        """
-        return {
-            "suite": suite_name,
-            "kind": kind,
-            "status": "skipped",
-            "reason": "agent_brain/lora responder removed in lean open-source build",
-            "cases": [],
-            "pass_rate": 0.0,
-            "pass_threshold": pass_threshold,
-            "ok": True,
-        }
-
-    def _local_ollama_reachable(self) -> bool:
-        import os
-
-        from memory_os.core.llm_service import _discover_ollama_model
-
-        host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-        return _discover_ollama_model(host) is not None
+    @staticmethod
+    def _mean(cases: list[dict[str, Any]], key: str) -> float:
+        return sum(case[key] for case in cases) / len(cases) if cases else 0.0
 
     def _load_suite_config(self, suite_dir: Path) -> dict[str, Any]:
         path = suite_dir / "config.json"
@@ -401,9 +226,6 @@ class EvalRunner:
         if threshold < 0.0 or threshold > 1.0:
             raise ValueError(f"pass_threshold must be between 0 and 1, got {threshold}")
         return threshold
-
-    def _has_llm_key(self) -> bool:
-        return any(os.environ.get(name) for name in LLM_KEY_ENV_VARS)
 
     def _pass_rate(self, cases: list[dict[str, Any]]) -> float:
         if not cases:
