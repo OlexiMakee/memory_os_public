@@ -97,3 +97,32 @@ jobs:
 
     - name: Run tests
       run: pytest tests -q -W error::DeprecationWarning:memory_os
+
+  windows-smoke:
+    # Real Windows run of the CLI graph lifecycle (no fcntl there). Full suite stays on Linux.
+    needs: policy
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ needs.policy.outputs.newest }}
+
+    - name: Install
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+
+    - name: Graph lifecycle in a fresh project
+      shell: bash
+      run: |
+        mkdir smoke && cd smoke
+        memory_os init
+        memory_os memory write --type fact --summary 'Windows smoke node' --evidence README.md --tags smoke
+        memory_os sync
+        memory_os validate
+        memory_os search 'Windows smoke'
+
+    - name: File-lock tests
+      run: pytest tests/test_file_lock.py -q
