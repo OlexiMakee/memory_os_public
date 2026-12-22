@@ -9,11 +9,12 @@ module closes that window with a file lock held across add+verify+commit.
 
 from __future__ import annotations
 
-import fcntl
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 from collections.abc import Iterator
+
+from memory_os.core.file_lock import locked_file
 
 
 class GitCommitSafeError(RuntimeError):
@@ -24,12 +25,8 @@ class GitCommitSafeError(RuntimeError):
 def _commit_lock(root: Path) -> Iterator[None]:
     lock_path = root / ".git" / "memory_os_commit.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with lock_path.open("w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+    with lock_path.open("w") as fh, locked_file(fh):
+        yield
 
 
 def _run_git(root: Path, args: list[str]) -> subprocess.CompletedProcess:

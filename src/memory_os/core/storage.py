@@ -20,16 +20,11 @@ class FileSystemMemoryStorage(IMemoryStorage):
             yield
             return
 
-        import fcntl
+        from memory_os.core.file_lock import locked_file
         filepath.parent.mkdir(parents=True, exist_ok=True)
         lock_path = filepath.parent / f".{filepath.name}.lock"
-        with open(lock_path, "a+", encoding="utf-8") as lock_file:
-            lock_mode = fcntl.LOCK_SH if mode == "sh" else fcntl.LOCK_EX
-            fcntl.flock(lock_file.fileno(), lock_mode)
-            try:
-                yield
-            finally:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        with open(lock_path, "a+", encoding="utf-8") as lock_file, locked_file(lock_file, exclusive=mode != "sh"):
+            yield
 
     def load_jsonl(self, filepath: Path) -> list[dict[str, Any]]:
         with self._locked(filepath, "sh"):

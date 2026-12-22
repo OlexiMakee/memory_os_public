@@ -7,7 +7,6 @@ agent_context/runs/<run_id>/record.json
 
 from __future__ import annotations
 
-import fcntl
 import json
 import uuid
 from contextlib import contextmanager
@@ -17,6 +16,7 @@ from typing import Any
 from collections.abc import Iterator
 
 from memory_os.core.config import MemoryOSConfig
+from memory_os.core.file_lock import locked_file
 from memory_os.core.safe_id import validate_safe_id
 from memory_os.core.write_budget import ArtifactWriteBudget
 
@@ -62,12 +62,8 @@ class RunRecordStore:
         record_path = self.record_path(run_id)
         record_path.parent.mkdir(parents=True, exist_ok=True)
         lock_path = record_path.with_suffix(".lock")
-        with open(lock_path, "w", encoding="utf-8") as lock_file:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        with open(lock_path, "w", encoding="utf-8") as lock_file, locked_file(lock_file):
+            yield
 
     def _load(self, run_id: str) -> dict[str, Any]:
         path = self.record_path(run_id)
