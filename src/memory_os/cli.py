@@ -378,7 +378,15 @@ def build_parser() -> argparse.ArgumentParser:
     standards_install.add_argument("--force", action="store_true", help="Overwrite a hand-edited checklist copy.")
     standards_install.add_argument("--dry-run", action="store_true", help="Print planned writes only.")
     standards_status = standards_sub.add_parser("status", help="Report drift. Exit 1 when install is needed.")
-    for sub in (standards_list, standards_show, standards_status):
+    standards_check = standards_sub.add_parser(
+        "check",
+        help="Check changed lines against machine-checkable items. Exit 1 on errors, 2 when it cannot run.",
+    )
+    check_scope = standards_check.add_mutually_exclusive_group()
+    check_scope.add_argument("--staged", action="store_true", help="Check staged content (pre-commit).")
+    check_scope.add_argument("--base", help="Check commits since the merge base with this ref (CI).")
+    check_scope.add_argument("--all", action="store_true", help="Check every tracked file, old debt included.")
+    for sub in (standards_list, standards_show, standards_status, standards_check):
         sub.add_argument("--format", choices=("text", "json"), default="text")
     standards_parser.set_defaults(func=cmd_standards)
 

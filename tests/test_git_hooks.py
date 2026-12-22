@@ -94,7 +94,7 @@ def test_pre_commit_hook_resolves_non_default_venv_at_runtime(git_repo: Path) ->
     )
     assert result.returncode == 0, result.stderr
     calls = log.read_text(encoding="utf-8").splitlines()
-    assert [c.split(" ", 1)[1] for c in calls] == ["validate", "security scan"]
+    assert [c.split(" ", 1)[1] for c in calls] == ["validate", "security scan", "standards check --staged"]
     assert all("venv_auto/bin/memory_os" in c for c in calls)
 
 
@@ -119,6 +119,20 @@ def test_hooks_without_cli_fail_pre_commit_and_skip_post_commit(git_repo: Path) 
     post = subprocess.run([str(hooks / "post-commit")], cwd=str(git_repo), env=_hook_env(), capture_output=True, text=True)
     assert post.returncode == 0
     assert "snapshot skipped" in post.stderr
+
+
+def test_install_refuses_to_overwrite_foreign_hook(git_repo: Path) -> None:
+    foreign = git_repo / ".git" / "hooks" / "pre-commit"
+    foreign.parent.mkdir(parents=True, exist_ok=True)
+    foreign.write_text("#!/bin/sh\nexec husky\n", encoding="utf-8")
+    success, actions = install_git_hooks(git_repo)
+    assert not success and "pre-commit" in actions[0]
+    assert "husky" in foreign.read_text(encoding="utf-8")
+    assert not (foreign.parent / "post-commit").exists()
+
+    foreign.unlink()
+    assert install_git_hooks(git_repo)[0]
+    assert install_git_hooks(git_repo)[0], "own hooks are reinstallable"
 
 
 def test_cmd_integrate_with_git_hooks(git_repo: Path) -> None:

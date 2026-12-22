@@ -8,6 +8,8 @@ from memory_os import MemoryOSConfig
 def cmd_standards(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     if args.standards_action in {"list", "show"}:
         return _print_sections(args)
+    if args.standards_action == "check":
+        return _check(args, config)
 
     from memory_os.toolkit.standards_installer import StandardsInstaller
 
@@ -30,6 +32,35 @@ def cmd_standards(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     if not ok:
         print("standards drift: run 'memory_os standards install'", file=sys.stderr)
     return 0 if ok else 1
+
+
+def _check(args: argparse.Namespace, config: MemoryOSConfig) -> int:
+    from memory_os.toolkit.standards_check import (
+        ChangeSet,
+        StandardsCheckError,
+        load_disabled_rules,
+        run_standards_check,
+    )
+
+    try:
+        report = run_standards_check(
+            ChangeSet(config.root_dir, staged=args.staged, base=args.base, everything=args.all),
+            load_disabled_rules(config.data),
+        )
+    except StandardsCheckError as exc:
+        print(f"Error: standards check: {exc}", file=sys.stderr)
+        return 2
+    if args.format == "json":
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        for item in report["findings"]:
+            print(f"{item['file']}:{item['line']}: {item['severity']} [{item['item']} {item['rule']}] {item['message']}")
+    print(
+        f"standards check: {report['error_count']} error(s), {report['warning_count']} warning(s), "
+        f"{report['files_checked']} file(s)",
+        file=sys.stderr,
+    )
+    return 0 if report["ok"] else 1
 
 
 def _print_sections(args: argparse.Namespace) -> int:

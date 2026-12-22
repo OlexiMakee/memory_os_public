@@ -17,7 +17,7 @@ def pid_alive(pid: int) -> bool:
         # os.kill(pid, 0) is not a probe on Windows: 0 is CTRL_C_EVENT and interrupts the console group.
         return _windows_pid_alive(pid)
     try:
-        os.kill(pid, 0)
+        os.kill(pid, 0)  # standards: allow signal-zero-probe
     except OSError:
         return False
     return True

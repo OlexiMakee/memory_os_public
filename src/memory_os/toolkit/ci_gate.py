@@ -22,6 +22,12 @@ from memory_os.core.config import MemoryOSConfig
 from memory_os.core.evidence import EvidenceStore
 from memory_os.core.security_scan import SecurityScanner, to_sarif
 from memory_os.toolkit.review_pack import change_size_report
+from memory_os.toolkit.standards_check import (
+    ChangeSet,
+    StandardsCheckError,
+    load_disabled_rules,
+    run_standards_check,
+)
 
 
 @dataclass
@@ -49,6 +55,7 @@ class CIGateOptions:
     sarif_out: Path | None = None
     pr_comment_out: Path | None = None
     fail_on_warnings: bool = False
+    standards_base: str | None = None
 
 
 class CIGateRunner:
@@ -123,6 +130,9 @@ class CIGateRunner:
                 )
             )
 
+        if opts.standards_base:
+            checks.append(self._run_standards_check(opts.standards_base))
+
         blocking_failures = [c for c in checks if not c.ok and c.blocking]
         warnings = [c for c in checks if not c.ok and not c.blocking]
         passed = not blocking_failures
@@ -145,6 +155,21 @@ class CIGateRunner:
             artifacts_written.append(str(comment_path))
 
         return report
+
+    def _run_standards_check(self, base: str) -> GateCheck:
+        try:
+            report = run_standards_check(
+                ChangeSet(self.config.root_dir, base=base), load_disabled_rules(self.config.data)
+            )
+        except StandardsCheckError as exc:
+            return GateCheck("standards-check", False, str(exc))
+        errors = [f for f in report["findings"] if f["severity"] == "error"]
+        detail = "; ".join(f"{f['file']}:{f['line']} [{f['item']} {f['rule']}]" for f in errors[:10])
+        return GateCheck(
+            "standards-check",
+            report["ok"],
+            f"{len(errors)} error(s): {detail}" if errors else f"0 errors in {report['files_checked']} changed file(s)",
+        )
 
     def _run_evidence_check(
         self,
@@ -243,6 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sarif-out", default=None, help="Write SARIF 2.1.0 report to this path.")
     parser.add_argument("--pr-comment-out", default=None, help="Write Markdown PR comment to this path.")
     parser.add_argument("--fail-on-warnings", action="store_true", help="Treat non-blocking warnings as failures.")
+    parser.add_argument("--standards-base", default=None, help="Check changes since this git ref against the engineering standards.")
     parser.add_argument("--format", choices={"json", "markdown", "text"}, default="text")
     args = parser.parse_args(argv)
 
@@ -259,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
             sarif_out=Path(args.sarif_out) if args.sarif_out else None,
             pr_comment_out=Path(args.pr_comment_out) if args.pr_comment_out else None,
             fail_on_warnings=args.fail_on_warnings,
+            standards_base=args.standards_base,
         )
     )
 

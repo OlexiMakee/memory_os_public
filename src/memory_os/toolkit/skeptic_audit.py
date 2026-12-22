@@ -28,6 +28,7 @@ class SkepticFinding:
     file: str
     line: int
     message: str
+    end_line: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -109,6 +110,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                         severity="error",
                         file=rel_path,
                         line=getattr(node, "lineno", 1),
+                        end_line=getattr(node, "end_lineno", 1),
                         message="bare 'except:' clause hides unexpected failures",
                     )
                 )
@@ -119,6 +121,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                         severity="warning",
                         file=rel_path,
                         line=getattr(node, "lineno", 1),
+                        end_line=getattr(node, "end_lineno", 1),
                         message="exception handler silently swallows errors with pass/ellipsis",
                     )
                 )
@@ -132,6 +135,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                             severity="error",
                             file=rel_path,
                             line=getattr(node, "lineno", 1),
+                            end_line=getattr(node, "end_lineno", 1),
                             message=f"test '{node.name}' has no assertions or pytest.raises check",
                         )
                     )
@@ -143,6 +147,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                             severity="warning",
                             file=rel_path,
                             line=getattr(node, "lineno", 1),
+                            end_line=getattr(node, "end_lineno", 1),
                             message=f"public function '{node.name}' has an empty stub body",
                         )
                     )
@@ -156,6 +161,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                         severity="error",
                         file=rel_path,
                         line=getattr(node, "lineno", 1),
+                        end_line=getattr(node, "end_lineno", 1),
                         message=f"dynamic code execution via '{fn.id}()'",
                     )
                 )
@@ -166,6 +172,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                         severity="error",
                         file=rel_path,
                         line=getattr(node, "lineno", 1),
+                        end_line=getattr(node, "end_lineno", 1),
                         message="debug breakpoint() left in code",
                     )
                 )
@@ -176,6 +183,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                         severity="error",
                         file=rel_path,
                         line=getattr(node, "lineno", 1),
+                        end_line=getattr(node, "end_lineno", 1),
                         message="pdb.set_trace() left in code",
                     )
                 )
@@ -188,11 +196,25 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                                 severity="error",
                                 file=rel_path,
                                 line=getattr(node, "lineno", 1),
+                                end_line=getattr(node, "end_lineno", 1),
                                 message=f"subprocess.{fn.attr}(..., shell=True) introduces command injection risk",
                             )
                         )
 
     return findings
+
+
+def source_without_tests(rel_files: Sequence[str]) -> SkepticFinding | None:
+    src_changes = [f for f in rel_files if f.startswith("src/") and f.endswith(".py") and not _is_test_file(f)]
+    if not src_changes or any(_is_test_file(f) for f in rel_files):
+        return None
+    return SkepticFinding(
+        rule="source-without-tests",
+        severity="warning",
+        file=src_changes[0],
+        line=1,
+        message=f"{len(src_changes)} source file(s) modified under src/ without any test file updates",
+    )
 
 
 def run_skeptic_audit(root: Path, files: Iterable[str]) -> dict[str, Any]:
@@ -221,18 +243,9 @@ def run_skeptic_audit(root: Path, files: Iterable[str]) -> dict[str, Any]:
         source = full_path.read_text(encoding="utf-8", errors="ignore")
         findings.extend(audit_python_source(source, rel))
 
-    src_changes = [f for f in rel_files if f.startswith("src/") and f.endswith(".py") and not _is_test_file(f)]
-    test_changes = [f for f in rel_files if _is_test_file(f)]
-    if src_changes and not test_changes:
-        findings.append(
-            SkepticFinding(
-                rule="source-without-tests",
-                severity="warning",
-                file=src_changes[0],
-                line=1,
-                message=f"{len(src_changes)} source file(s) modified under src/ without any test file updates",
-            )
-        )
+    untested = source_without_tests(rel_files)
+    if untested:
+        findings.append(untested)
 
     errors = [f for f in findings if f.severity == "error"]
     warnings = [f for f in findings if f.severity == "warning"]
