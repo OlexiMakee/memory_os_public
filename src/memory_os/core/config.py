@@ -125,6 +125,15 @@ class MemoryOSConfig(IMemoryOSConfig):
         return self.memory_dir / "memory_os.db"
 
     @property
+    def backup_keep(self) -> int:
+        """How many automatically named backups to keep; 0 keeps all."""
+        value = self.data.get("backup_keep", 10)
+        # A typo here must not delete backups.
+        if type(value) is not int or value < 0:
+            raise ConfigInvalidError(f"backup_keep in {self.config_path} must be a whole number, 0 or more: {value!r}")
+        return value
+
+    @property
     def ui_port(self) -> int:
         return self.data.get("ui_port", 8080)
 

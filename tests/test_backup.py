@@ -8,7 +8,7 @@ import pytest
 
 from memory_os import MemoryOS, MemoryOSConfig
 from memory_os.core.core import SCHEMA_VERSION
-from memory_os.core.exceptions import SchemaVersionError
+from memory_os.core.exceptions import ConfigInvalidError, SchemaVersionError
 from memory_os.modules.backup import MANIFEST, BackupError, MemoryBackup
 
 
@@ -144,3 +144,66 @@ def test_newer_database_is_refused_untouched(config: MemoryOSConfig) -> None:
     with pytest.raises(SchemaVersionError, match="upgrade memory_os"):
         MemoryOS(config)
     assert config.db_path.read_bytes() == before
+
+
+def _old_backups(config: MemoryOSConfig, count: int) -> list[Path]:
+    folder = config.memory_dir / "backups"
+    folder.mkdir(exist_ok=True)
+    paths = [folder / f"memory-2020010{day}T000000000000Z.zip" for day in range(1, count + 1)]
+    for path in paths:
+        path.write_text("old", encoding="utf-8")
+    return paths
+
+
+def test_rotation_keeps_the_newest_and_every_file_it_did_not_name(config: MemoryOSConfig) -> None:
+    config.data["backup_keep"] = 2
+    old = _old_backups(config, 3)
+    named = [old[0].with_name(name) for name in ("memory-before-upgrade.zip", "memory-20200101T000000000000Z.zip.keep")]
+    for path in named:
+        path.write_text("mine", encoding="utf-8")
+
+    explicit = MemoryBackup(config).create(old[0].with_name("explicit.zip"))
+    assert explicit["rotated"] == [] and all(p.exists() for p in old)
+
+    report = MemoryBackup(config).create()
+    assert report["rotated"] == [str(old[0]), str(old[1])]
+    assert {p.name for p in old[0].parent.iterdir()} == {
+        old[2].name, Path(report["path"]).name, "explicit.zip", *(p.name for p in named),
+    }
+
+
+def test_restore_does_not_rotate_out_its_own_source(config: MemoryOSConfig) -> None:
+    backup = MemoryBackup(config)
+    source = Path(backup.create()["path"])
+    source = source.rename(source.with_name("memory-20200101T000000000000Z.zip"))
+    config.data["backup_keep"] = 1
+    report = backup.restore(source)
+    assert source.exists() and Path(report["previous_state"]).exists()
+    assert report["rotated"] == []
+
+
+def test_backup_keep_zero_keeps_all_and_a_bad_value_deletes_nothing(config: MemoryOSConfig) -> None:
+    old = _old_backups(config, 3)
+    config.data["backup_keep"] = 0
+    assert MemoryBackup(config).create()["rotated"] == []
+    before = set(old[0].parent.iterdir())
+    for bad in (-1, "2", True, None):
+        config.data["backup_keep"] = bad
+        with pytest.raises(ConfigInvalidError, match="backup_keep"):
+            MemoryBackup(config).create()
+    assert set(old[0].parent.iterdir()) == before
+
+
+def test_undeletable_old_backup_does_not_fail_the_new_one(config: MemoryOSConfig, monkeypatch) -> None:
+    config.data["backup_keep"] = 1
+    old = _old_backups(config, 1)[0]
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == old:
+            raise PermissionError("in use")
+        real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    report = MemoryBackup(config).create()
+    assert report["rotated"] == [] and Path(report["path"]).exists() and old.exists()

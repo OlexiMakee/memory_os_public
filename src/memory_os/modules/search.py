@@ -33,8 +33,8 @@ class MemorySearcher:
         storage = FileSystemMemoryStorage()
         self.storage = storage
         if repository is None:
-            from memory_os.core.core import MemoryOS
-            repository = MemoryRepository(storage, self.config, indexer=MemoryOS(self.config))
+            from memory_os.core.core import open_search_index
+            repository = MemoryRepository(storage, self.config, indexer=open_search_index(self.config))
         self.repository = repository
         self.embedding_provider = embedding_provider or EmbeddingProvider(config=self.config)
         self._query_cache = {}

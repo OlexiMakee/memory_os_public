@@ -20,6 +20,23 @@ def check_schema_version(conn: sqlite3.Connection, source: object) -> int:
     return version
 
 
+def _is_read_only_error(exc: sqlite3.OperationalError) -> bool:
+    # The low byte is the primary code; the rest says which file or directory is not writable.
+    return exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN)
+
+
+def open_search_index(config: IMemoryOSConfig) -> "MemoryOS | None":
+    """The SQLite index, or None where it does not exist and may not be created: a checkout mounted read-only."""
+    try:
+        return MemoryOS(config)
+    except PermissionError:
+        pass
+    except sqlite3.OperationalError as exc:
+        if config.db_path.exists() or not _is_read_only_error(exc):
+            raise
+    return None
+
+
 class MemoryOS:
     """Core orchestrator for Memory OS. Handles DB initialization and connection management."""
 
@@ -72,7 +89,10 @@ class MemoryOS:
         """Initialize telemetry and memories tables if they do not exist."""
         conn = self.get_connection()
         try:
-            stored_version = check_schema_version(conn, self.db_path)
+            if check_schema_version(conn, self.db_path) == SCHEMA_VERSION:
+                # The version is written last, so the schema is complete. Even no-op DDL needs
+                # write access, which would make a read-only project unsearchable.
+                return
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS memory_os_telemetry (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -235,8 +255,7 @@ class MemoryOS:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_graph_edges_target ON graph_edges(target)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_graph_edges_type ON graph_edges(type)")
             
-            if stored_version != SCHEMA_VERSION:
-                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         finally:
             conn.close()
@@ -434,5 +453,9 @@ class MemoryOS:
                 WHERE id IN ({placeholders})
             """, node_ids)
             conn.commit()
+        except sqlite3.OperationalError as exc:
+            # Usage counters are not worth failing a search in a read-only project.
+            if not _is_read_only_error(exc):
+                raise
         finally:
             conn.close()

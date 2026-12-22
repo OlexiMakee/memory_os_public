@@ -22,7 +22,7 @@ Zero mandatory external dependencies. 100% local-first. Plain-file `JSONL` groun
 
 ```bash
 # 1. Install (Python 3.11+, zero mandatory dependencies; not on PyPI yet)
-pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.3"
+pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.4"
 
 # 2. Initialize plain-file memory & spec structure in your repo
 memory-os init
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: OlexiMakee/memory_os_public@v0.2.3
+      - uses: OlexiMakee/memory_os_public@v0.2.4
         with:
           require-evidence: "true"
           max-changed-files: "10"
@@ -135,6 +135,12 @@ memory_os backup restore <file>         # backs up the current state first
 ```
 
 A backup holds the JSONL graph, its archive, task capsules and the SQLite database of one space. Each file is copied consistently, but not all of them at one instant: stop agents that are writing first. The database records its schema version; an older one is migrated on open, a newer one is refused with exit code 2.
+
+`memory/backups/` keeps the 10 newest automatically named backups; each new one deletes the oldest beyond that. Set `"backup_keep"` in `memory_os.config.json` to another number, or to `0` to keep all. Files written with `--output` or renamed are never deleted, so use that for a copy you want to keep.
+
+### Read-only projects
+
+`search`, `validate` and other reads work where nothing can be written, such as a read-only Docker mount or a system-wide install. Usage counters are skipped there, and without a SQLite index the search scans the JSONL graph.
 
 ## Supported Python
 
