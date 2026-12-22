@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from memory_os import MemoryOSConfig
+from memory_os.cli_groups.util_cmds import json_message
 
 
 
@@ -20,6 +21,7 @@ def cmd_idea(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 
+@json_message
 def cmd_eval(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.eval_runner import EvalRunner
 

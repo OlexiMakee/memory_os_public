@@ -108,3 +108,9 @@ def test_template_evidence_still_blocks_real_secret_value(tmp_path: Path):
     patterns = [f"{f['category']}/{f['pattern']}" for f in result["findings"]]
     assert "secret/env_file_in_path" not in patterns
     assert "secret/aws_access_key" in patterns
+
+
+def test_scan_of_plain_text_is_silent(tmp_path: Path, capsys):
+    scanner = SecurityScanner(_make_repo(tmp_path))
+    assert scanner._scan_line("# Just a heading, not JSON", "README.md", 1) == []
+    assert capsys.readouterr().err == ""

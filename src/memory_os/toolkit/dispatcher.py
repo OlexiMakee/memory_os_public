@@ -704,8 +704,14 @@ class DispatcherEngine:
             return self.script(task_id, subcmd, dry_run=dry_run)
 
         if kind == "shell":
-            cmd = extra_cmd or ["bash", "-c", "echo 'shell dispatch placeholder'"]
-            return self.shell(task_id, cmd, dry_run=dry_run)
+            if not extra_cmd:
+                return DispatchResult(
+                    task_id=task_id, agent=plan.agent, adapter="shell",
+                    ok=False, exit_code=None, stdout="", stderr="",
+                    evidence_path=None, duration_sec=0.0, dry_run=dry_run,
+                    error="shell dispatch needs a command: pass --adapter shell --cmd",
+                )
+            return self.shell(task_id, extra_cmd, dry_run=dry_run)
 
         if kind == "local_model":
             return self.local_model(task_id, text, dry_run=dry_run)

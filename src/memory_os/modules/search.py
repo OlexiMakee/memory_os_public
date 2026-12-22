@@ -403,7 +403,8 @@ class MemorySearcher:
                 matched_nodes.append(n)
         
         # Sort matched nodes by score descending
-        matched_nodes.sort(key=lambda x: x.get("search_score", 0.0), reverse=True)
+        # Equal scores need a fixed order: the matches come from a set, whose order changes between runs.
+        matched_nodes.sort(key=lambda x: (-x.get("search_score", 0.0), x["id"]))
 
         # 2. Search codebase items
         items = snapshot.get("items", [])
@@ -473,17 +474,17 @@ class MemorySearcher:
 
         results_code = []
 
-        for f in exact_files:
+        for f in sorted(exact_files):
             results_code.append(to_node_shape(f, 1, "exact_symbol"))
 
-        for f in traversed_files - exact_files:
+        for f in sorted(traversed_files - exact_files):
             results_code.append(to_node_shape(f, 2, "code_dependency"))
 
         # Blast radius results — files that would break if queried file changes
-        for f in blast_files - traversed_files - exact_files:
+        for f in sorted(blast_files - traversed_files - exact_files):
             results_code.append(to_node_shape(f, 4, "blast_radius"))
 
-        for f in lexical_files - traversed_files - exact_files - blast_files:
+        for f in sorted(lexical_files - traversed_files - exact_files - blast_files):
             results_code.append(to_node_shape(f, 3, "lexical"))
 
         final_results = matched_nodes + results_code

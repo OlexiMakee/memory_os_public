@@ -174,9 +174,9 @@ class DaemonHousekeeping:
             return
         try:
             from memory_os.toolkit.link_inferrer import LinkInferrer
-            result = LinkInferrer(self.config).run(method="cascade", resource_mode="quiet")
-            added = result.get("added", 0) if isinstance(result, dict) else 0
-            self.logger.info(f"Link inference complete: {added} edges proposed.")
+            inferrer = LinkInferrer(self.config)
+            inferrer.run(method="cascade", resource_mode="quiet")
+            self.logger.info(f"Link inference complete: {len(inferrer.proposed)} edges proposed.")
         except Exception as e:
             self.logger.error(f"Link inference failed: {e}", exc_info=True)
 

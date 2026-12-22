@@ -223,8 +223,8 @@ class DiskGuard:
             return None
 
     def _save_state(self, timestamp: float, tracked_mb: float, growth_mb_per_hour: float | None = None) -> None:
-        self.state_file.parent.mkdir(parents=True, exist_ok=True)
         try:
+            self.state_file.parent.mkdir(parents=True, exist_ok=True)
             self.state_file.write_text(
                 json.dumps({
                     "timestamp": timestamp,

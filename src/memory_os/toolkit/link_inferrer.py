@@ -61,6 +61,7 @@ class LinkInferrer:
         from memory_os.core.storage import FileSystemMemoryStorage
         self.repository = MemoryRepository(FileSystemMemoryStorage(), config)
         self.llm = create_llm_service(config)
+        self.proposed: list[MemoryEdge] = []
 
     def _load_nodes(self) -> list[dict]:
         nodes = []
@@ -284,6 +285,7 @@ class LinkInferrer:
                       "without shared evidence (--keep-code-links to include).")
         uncapped_new_edges.sort(key=lambda e: (e.source, e.target, e.type))
         new_edges = _limit_edges_by_degree(uncapped_new_edges, _MAX_NEW_EDGES_PER_NODE)
+        self.proposed = new_edges
         print(f"\nNew unique edges proposed: {len(new_edges)}")
         if len(new_edges) < len(uncapped_new_edges):
             print(f"Degree cap skipped {len(uncapped_new_edges) - len(new_edges)} noisy candidate(s).")

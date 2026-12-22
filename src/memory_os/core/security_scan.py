@@ -207,9 +207,8 @@ class SecurityScanner:
             # but try to parse as JSON first
             obj = json.loads(line.strip().rstrip(","))
             is_json = True
-        except Exception as _e:
-            import sys as _sys
-            print(f'Ignored exception: {_e}', file=_sys.stderr)
+        except (ValueError, RecursionError):
+            pass  # Most scanned lines are not JSON; they are checked as plain text below.
 
         # 1. Check for .env file reference in payload path or any path fields
         if is_json and isinstance(obj, dict):

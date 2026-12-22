@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -7,7 +8,7 @@ from typing import Any
 
 from memory_os import MemoryOSConfig, MemoryCompactor, LifecycleManager, MemorySearcher, MemoryOS
 from memory_os.core.storage import FileSystemMemoryStorage
-from memory_os.cli_groups.util_cmds import _safe_yaml_dump
+from memory_os.cli_groups.util_cmds import _safe_yaml_dump, json_message, print_graph_change, print_json
 
 def cmd_snapshot(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.modules.context import ContextRegistry
@@ -40,7 +41,9 @@ def cmd_change_size(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 def cmd_compact(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.modules.compactor import MemoryCompactor
     compactor = MemoryCompactor(config=config)
-    return compactor.compact_capsules(provider=args.provider, model=args.model)
+    def run() -> int:
+        return compactor.compact_capsules(provider=args.provider, model=args.model)
+    return print_graph_change(config, run) if args.json else run()
 
 def cmd_sync(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.core.repository import MemoryRepository
@@ -56,28 +59,42 @@ def cmd_sync(args: argparse.Namespace, config: MemoryOSConfig) -> int:
 
 def cmd_compress(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     compactor = MemoryCompactor(config)
-    return compactor.compress_graph(provider=args.provider, model=args.model, dry_run=args.dry_run)
+    def run() -> int:
+        return compactor.compress_graph(provider=args.provider, model=args.model, dry_run=args.dry_run)
+    return print_graph_change(config, run, dry_run=args.dry_run) if args.json else run()
 
 def cmd_link_infer(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.link_inferrer import LinkInferrer
     inferrer = LinkInferrer(config)
     exclude = set(t.strip() for t in (args.exclude_types or "").split(",") if t.strip())
-    return inferrer.run(
-        method=args.method,
-        resource_mode=getattr(args, "resource_mode", None) or None,
-        dry_run=args.dry_run,
-        min_score=args.min_score,
-        provider=getattr(args, "provider", None),
-        model=getattr(args, "model", None),
-        batch_size=args.batch_size,
-        exclude_types=exclude or None,
-        focus_nodes=getattr(args, "nodes", None) or None,
-        keep_code_links=getattr(args, "keep_code_links", False),
-    )
+    def run() -> int:
+        return inferrer.run(
+            method=args.method,
+            resource_mode=getattr(args, "resource_mode", None) or None,
+            dry_run=args.dry_run,
+            min_score=args.min_score,
+            provider=getattr(args, "provider", None),
+            model=getattr(args, "model", None),
+            batch_size=args.batch_size,
+            exclude_types=exclude or None,
+            focus_nodes=getattr(args, "nodes", None) or None,
+            keep_code_links=getattr(args, "keep_code_links", False),
+        )
+    if not args.json:
+        return run()
+    with contextlib.redirect_stdout(sys.stderr):
+        code = run()
+    print_json({
+        "ok": code == 0,
+        "exit_code": code,
+        "dry_run": args.dry_run,
+        "edges": [edge.to_dict() for edge in inferrer.proposed],
+    })
+    return code
 
 def cmd_prune(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     lifecycle = LifecycleManager(config)
-    return lifecycle.prune()
+    return print_graph_change(config, lifecycle.prune) if args.json else lifecycle.prune()
 
 def _memory_status_counts(config: MemoryOSConfig) -> dict[str, int]:
     storage = FileSystemMemoryStorage()
@@ -790,9 +807,12 @@ def cmd_rag(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     
     results = searcher.search_memory(args.query, depth=1)
     if not results:
-        print("No rules found for this context.")
+        if args.json:
+            print_json({"ok": True, "path": None, "nodes": []})
+        else:
+            print("No rules found for this context.")
         return 0
-        
+
     formatted = []
     for r in results[:5]: # Take top 5 to save tokens
         node_data = {
@@ -808,6 +828,9 @@ def cmd_rag(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(_safe_yaml_dump({"active_context": formatted}))
         
+    if args.json:
+        print_json({"ok": True, "path": str(output_path), "nodes": [node["id"] for node in formatted]})
+        return 0
     print(f"Wrote {len(formatted)} memory nodes to {output_path.relative_to(root)}")
     return 0
 
@@ -815,6 +838,14 @@ def cmd_ingest_transcript(args: argparse.Namespace, config: MemoryOSConfig) -> i
     from memory_os.toolkit.transcript_ingestor import TranscriptIngestor
     ingestor = TranscriptIngestor(config)
     transcript_path = Path(args.log_file).resolve()
+    if not transcript_path.is_file():
+        print(f"Error: transcript not found: {transcript_path}", file=sys.stderr)
+        return 1
+    if args.json:
+        with contextlib.redirect_stdout(sys.stderr):
+            capsules = ingestor.ingest(transcript_path, args.provider, args.model)
+        print_json({"ok": True, "capsules": capsules})
+        return 0
     print(f"Parsing transcript {transcript_path.name}...")
     capsules = ingestor.ingest(transcript_path, args.provider, args.model)
     print(f"Extracted {len(capsules)} task capsules.")
@@ -833,6 +864,10 @@ def cmd_search(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         all_time=getattr(args, "all_time", False),
         include_superseded=getattr(args, "include_superseded", False),
     )
+
+    if not matches:
+        # Matching is by words, not by meaning, and the caller knows the synonyms.
+        print("Hint: search matches words; retry with synonyms, a shorter query or the other language.", file=sys.stderr)
 
     if args.json:
         print(json.dumps(matches, indent=2))
@@ -880,6 +915,7 @@ def cmd_search(args: argparse.Namespace, config: MemoryOSConfig) -> int:
                 print(f"  Preview: {preview}...")
     return 0
 
+@json_message
 def cmd_db_optimize(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.core.core import MemoryOS
     db = MemoryOS(config)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import errno
+import json
 import os
 import sys
 from pathlib import Path
@@ -11,6 +12,9 @@ from pathlib import Path
 import pytest
 
 from memory_os import MemoryOSConfig, MemorySearcher
+from memory_os.cli import main
+from memory_os.core.budget import BudgetManager
+from memory_os.core.disk_guard import DiskGuard
 from memory_os.core.storage import FileSystemMemoryStorage
 
 
@@ -91,3 +95,44 @@ def test_search_in_a_read_only_project(tmp_path: Path, indexed: bool) -> None:
     finally:
         for p, mode in modes.items():
             p.chmod(mode)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="directory permissions do not stop writes on Windows")
+@pytest.mark.parametrize("with_data_dir", [True, False])
+def test_diagnostics_in_a_read_only_project(tmp_path: Path, monkeypatch, capsys, with_data_dir: bool) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root ignores directory permissions")
+    monkeypatch.setattr("memory_os.core.llm_service._discover_ollama_model", lambda host: None)
+
+    def run(*argv: str) -> tuple[int, str]:
+        monkeypatch.setattr(sys, "argv", ["memory_os", "--root", str(tmp_path), *argv])
+        monkeypatch.setenv("MEMORY_OS_CONFIG_PATH", "")
+        code = main()
+        return code, capsys.readouterr().out
+
+    assert run("init")[0] == 0
+    assert run("sync")[0] == 0
+    if with_data_dir:
+        (tmp_path / "data").mkdir(exist_ok=True)
+    locked_down = [tmp_path, *tmp_path.rglob("*")]
+    modes = {p: p.stat().st_mode for p in locked_down}
+    try:
+        for p in reversed(locked_down):
+            p.chmod(0o555 if p.is_dir() else 0o444)
+        code, out = run("doctor", "--format", "json")
+        assert code == 0
+        assert json.loads(out)["ok"] is True
+        for argv in (["resources"], ["storage", "advise"], ["budget", "status"]):
+            assert run(*argv)[0] == 0, argv
+    finally:
+        for p in locked_down:
+            p.chmod(modes[p])
+
+
+def test_disk_and_budget_reports_survive_an_unwritable_state_dir(tmp_path: Path, capsys) -> None:
+    # A file in place of the directory refuses writes on every platform.
+    (tmp_path / "data").write_text("", encoding="utf-8")
+    config = MemoryOSConfig(str(tmp_path / "memory_os.config.json"))
+    assert DiskGuard(config).snapshot().free_disk_mb > 0
+    assert BudgetManager(config).get_remaining() > 0
+    assert "cannot save disk guard state" in capsys.readouterr().err
