@@ -16,7 +16,10 @@ def cmd_standards(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     installer = StandardsInstaller(config)
     if args.standards_action == "install":
         ok, actions = installer.install(force=args.force, dry_run=args.dry_run)
-        print("\n".join(actions), file=sys.stdout if ok else sys.stderr)
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": ok, "actions": actions}, indent=2, ensure_ascii=False))
+        else:
+            print("\n".join(actions), file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
 
     report = installer.status()

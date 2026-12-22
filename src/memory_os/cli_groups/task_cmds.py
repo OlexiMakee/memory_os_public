@@ -73,34 +73,26 @@ def cmd_task(args: argparse.Namespace, config: MemoryOSConfig) -> int:
                 print("  " + "  ".join(parts))
         return 0
 
-    if action == "claim":
-        task = kernel.claim(args.task_id, args.agent, lease_minutes=getattr(args, "lease_minutes", 30))
-        print(f"Claimed {task['id']} by {task['agent']}  (lease until {task['lease_expires']})")
-        return 0
-
-    if action == "start":
-        task = kernel.start(args.task_id)
-        print(f"{task['id']} → running")
-        return 0
-
-    if action == "block":
-        task = kernel.block(args.task_id, args.reason)
-        print(f"{task['id']} → blocked  ({args.reason})")
-        return 0
-
-    if action == "review":
-        task = kernel.review(args.task_id, summary=getattr(args, "summary", None))
-        print(f"{task['id']} → review")
-        return 0
-
-    if action == "done":
-        task = kernel.done(args.task_id, summary=getattr(args, "summary", None))
-        print(f"{task['id']} → done")
-        return 0
-
-    if action == "unclaim":
-        task = kernel.unclaim(args.task_id)
-        print(f"{task['id']} → pending  (unclaimed)")
+    if action in {"claim", "start", "block", "review", "done", "unclaim"}:
+        if action == "claim":
+            task = kernel.claim(args.task_id, args.agent, lease_minutes=getattr(args, "lease_minutes", 30))
+            line = f"Claimed {task['id']} by {task['agent']}  (lease until {task['lease_expires']})"
+        elif action == "start":
+            task = kernel.start(args.task_id)
+            line = f"{task['id']} → running"
+        elif action == "block":
+            task = kernel.block(args.task_id, args.reason)
+            line = f"{task['id']} → blocked  ({args.reason})"
+        elif action == "review":
+            task = kernel.review(args.task_id, summary=getattr(args, "summary", None))
+            line = f"{task['id']} → review"
+        elif action == "done":
+            task = kernel.done(args.task_id, summary=getattr(args, "summary", None))
+            line = f"{task['id']} → done"
+        else:
+            task = kernel.unclaim(args.task_id)
+            line = f"{task['id']} → pending  (unclaimed)"
+        print(json.dumps(task, indent=2, ensure_ascii=False) if getattr(args, "json", False) else line)
         return 0
 
     if action == "leases":
@@ -356,7 +348,10 @@ def cmd_comm(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             a = comm.rotate_inbox(inbox_file.stem)
             if a:
                 archived.append(str(a))
-        print("\n".join(archived) if archived else "nothing to rotate")
+        if getattr(args, "json", False):
+            print(json.dumps({"archived": archived}, indent=2, ensure_ascii=False))
+        else:
+            print("\n".join(archived) if archived else "nothing to rotate")
         return 0
 
     if action == "status":
@@ -404,6 +399,9 @@ def cmd_handoff(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
+    if getattr(args, "json", False):
+        print(json.dumps({"path": str(path), "task_id": args.task_id}, ensure_ascii=False))
+        return 0
     print(f"Handoff written → {path}")
     if getattr(args, "print_output", False):
         print()

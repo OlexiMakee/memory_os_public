@@ -121,6 +121,10 @@ Exceptions need a reason: one line with `# standards: allow <rule>`, or the whol
 {"standards": {"disabled_rules": {"stub-body": "protocol classes use empty bodies"}}}
 ```
 
+### Scripting
+
+Data goes to stdout, messages to stderr. Exit codes: `0` success, `1` failure or findings, `2` bad arguments or configuration, `130` Ctrl+C, `141` closed pipe. Agent-facing commands accept `--json`; some older ones use `--format json`.
+
 ## Supported Python
 
 Every CPython release that is not end-of-life (currently 3.11-3.15). `pyproject.toml` is the only place versions are declared: CI builds its test matrix from the classifiers, runs the next CPython prerelease as a non-blocking job, and a weekly job fails when the floor reaches end-of-life or a new stable release is missing.

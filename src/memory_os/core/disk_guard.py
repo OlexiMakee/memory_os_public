@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import time
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -232,8 +233,8 @@ class DiskGuard:
                 }),
                 encoding="utf-8",
             )
-        except OSError:
-            pass
+        except OSError as exc:
+            print(f"Warning: cannot save disk guard state {self.state_file}: {exc}", file=sys.stderr)
 
     def snapshot(self) -> DiskSnapshot:
         now = time.time()

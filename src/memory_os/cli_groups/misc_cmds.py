@@ -97,9 +97,9 @@ def cmd_skills(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             for action in report["actions"]:
                 print(f"- {action['agent']}:{action['skill']} -> {action['destination']}")
         else:
-            print("Skill sync failed:")
+            print("Skill sync failed:", file=sys.stderr)
             for error in report["errors"]:
-                print(f"- {error}")
+                print(f"- {error}", file=sys.stderr)
         return 0 if report["ok"] else 1
 
     if args.skills_action == "lock":
@@ -110,9 +110,9 @@ def cmd_skills(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         elif report["ok"]:
             print(f"OK: Generated skills.lock.json with {len(report['skills'])} skills")
         else:
-            print("Lock failed:")
+            print("Lock failed:", file=sys.stderr)
             for error in report["errors"]:
-                print(f"- {error}")
+                print(f"- {error}", file=sys.stderr)
         return 0 if report["ok"] else 1
 
     if args.skills_action == "refresh":
@@ -130,9 +130,9 @@ def cmd_skills(args: argparse.Namespace, config: MemoryOSConfig) -> int:
                 for s_name, res in report["refreshed"].items():
                     print(f"- {s_name}: resolved to {res['resolved_ref'][:12]}")
             else:
-                print("Refresh failed:")
+                print("Refresh failed:", file=sys.stderr)
                 for error in report.get("errors", []):
-                    print(f"- {error}")
+                    print(f"- {error}", file=sys.stderr)
             return 0 if report["ok"] else 1
         else:
             try:

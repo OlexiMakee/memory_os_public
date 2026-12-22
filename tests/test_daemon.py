@@ -287,10 +287,10 @@ def test_cmd_switch_space_reports_invalid_space(tmp_path, monkeypatch, capsys):
 
     args = type("Args", (), {"target_space": "../../tmp"})()
     code = cmd_switch_space(args, config)
-    out = capsys.readouterr().out
+    err = capsys.readouterr().err
 
     assert code == 1
-    assert "Failed to switch daemon space: invalid space" in out
+    assert "Failed to switch daemon space: invalid space" in err
 
 
 

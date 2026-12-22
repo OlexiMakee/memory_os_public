@@ -149,7 +149,7 @@ def test_scoped_run_touches_only_focus_edges_and_scores_linearly(tmp_path, metho
 def test_scoped_run_rejects_unknown_node(tmp_path, capsys):
     config = _root(tmp_path, _graph(10))
     assert LinkInferrer(config).run(method="text", focus_nodes=["fact.missing"]) == 2
-    assert "fact.missing" in capsys.readouterr().out
+    assert "fact.missing" in capsys.readouterr().err
     assert _read(config.memory_dir / "edges.jsonl") == []
 
 
