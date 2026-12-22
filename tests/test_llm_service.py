@@ -1,4 +1,5 @@
 from memory_os.core.llm_service import (
+    LlmReply,
     _OLLAMA_MODEL_CACHE,
     _call_llm_direct,
     _discover_llama_cpp,
@@ -75,7 +76,7 @@ def test_llama_cpp_precedes_ollama_and_cloud_fallbacks(monkeypatch):
 
     def fake_call_cpp(*_args, **_kwargs):
         calls.append("call_llama_cpp")
-        return "local result"
+        return LlmReply("local result")
 
     def fail_ollama(*_args, **_kwargs):
         raise AssertionError("Ollama must not be reached when llama_cpp is available")
@@ -98,7 +99,7 @@ def test_llama_server_precedes_llama_cpp_when_reachable(monkeypatch):
 
     def fake_call_server(*_args, **_kwargs):
         calls.append("call_llama_server")
-        return "server result"
+        return LlmReply("server result")
 
     def fail_discover_cpp(*_args, **_kwargs):
         raise AssertionError("llama_cpp must not be probed after a healthy llama_server")
@@ -124,7 +125,7 @@ def test_pinned_ollama_provider_skips_earlier_local_providers(monkeypatch):
 
     def fake_call_ollama(*_args, **_kwargs):
         calls.append("call_ollama")
-        return "ollama result"
+        return LlmReply("ollama result")
 
     monkeypatch.setattr("memory_os.core.llm_service._discover_llama_server", fail_discover_server)
     monkeypatch.setattr("memory_os.core.llm_service._discover_llama_cpp", fail_discover_cpp)

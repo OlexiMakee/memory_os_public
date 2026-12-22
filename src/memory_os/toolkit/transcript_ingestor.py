@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.llm_service import DefaultLlmProviderService
+from memory_os.core.telemetry import create_llm_service
 from memory_os.core.prompt_formatter import wrap_in_xml
 from memory_os.core.budget import BudgetManager
 from memory_os.core.alerts import AlertManager
@@ -42,7 +42,7 @@ USER_TEMPLATE = """
 class TranscriptIngestor:
     def __init__(self, config: MemoryOSConfig):
         self.config = config
-        self.llm = DefaultLlmProviderService()
+        self.llm = create_llm_service(self.config)
         self.budget = BudgetManager(config)
         self.alerts = AlertManager(config)
 
@@ -97,7 +97,8 @@ class TranscriptIngestor:
             user_message=user_message,
             system_prompt=SYSTEM_PROMPT,
             provider=provider,
-            model=model
+            model=model,
+            prompt_name="ingest-transcript",
         )
         
         try:

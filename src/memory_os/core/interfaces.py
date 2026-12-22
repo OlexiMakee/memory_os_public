@@ -125,6 +125,7 @@ class ILlmProviderService(ABC):
         response_schema: dict[str, Any] | None = None,
         lora_role: str | None = None,
         max_tokens: int | None = None,
+        prompt_name: str = "",
     ) -> str:
         """response_schema is a best-effort constraint: honored by backends
         that support structured output at the API level (currently: local

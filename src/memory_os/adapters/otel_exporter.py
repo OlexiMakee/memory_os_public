@@ -58,7 +58,7 @@ class OtelExporter:
             cursor.execute(
                 """
                 SELECT id, prompt_name, prompt_version, prompt_hash, provider_id, model_id,
-                       input_tokens, output_tokens, cached_tokens, latency_ms, cost, status, created_at
+                       input_tokens, output_tokens, cached_tokens, latency_ms, cost, status, created_at, run_id
                 FROM memory_os_telemetry
                 """
             )
@@ -67,7 +67,7 @@ class OtelExporter:
             # Read all rows from performance
             cursor.execute(
                 """
-                SELECT id, algorithm_name, duration_ms, metadata, created_at
+                SELECT id, algorithm_name, duration_ms, metadata, created_at, run_id
                 FROM memory_os_performance
                 """
             )
@@ -163,6 +163,7 @@ class OtelExporter:
                     "latency_ms": int(row.get("latency_ms") or 0),
                     "cost": float(row.get("cost") or 0.0),
                     "status": row.get("status") or "",
+                    "run_id": row["run_id"],
                 }
 
                 span = tracer.start_span(name=prompt_name, attributes=attrs)
@@ -191,6 +192,7 @@ class OtelExporter:
                 perf_attrs = {
                     "algorithm_name": algorithm_name,
                     "duration_ms": duration_ms,
+                    "run_id": row["run_id"],
                 }
 
                 span = tracer.start_span(name=algorithm_name, attributes=perf_attrs)

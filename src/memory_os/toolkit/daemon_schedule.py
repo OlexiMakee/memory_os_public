@@ -1,5 +1,8 @@
 import time
 
+from memory_os.core.run_context import new_run_id
+
+
 class ScheduleEngine:
     def __init__(self):
         self.tasks = []
@@ -34,6 +37,8 @@ class ScheduleEngine:
                 continue
             try:
                 logger.info(f"Running scheduled task: {task['name']}")
+                # Each job is its own run; otherwise a week of daemon work would share one id.
+                new_run_id()
                 task["func"]()
             except Exception as e:
                 logger.error(f"Error in scheduled task {task['name']}: {e}", exc_info=True)

@@ -6,6 +6,7 @@ import json
 import re
 from typing import Any
 
+from memory_os.core.interfaces import ILlmProviderService
 from memory_os.core.logger import get_logger
 from memory_os.core.models import MemoryEdge
 
@@ -102,7 +103,7 @@ def refine_edge_types_lm(
             'Classify the directed relationship from Source to Target. Output JSON only.'
         )
         try:
-            raw = _call_llama_server(url, prompt, _EDGE_TYPE_SCHEMA, max_tokens=30)
+            raw = _call_llama_server(url, prompt, _EDGE_TYPE_SCHEMA, max_tokens=30).text
             import re as _re
             raw = _re.sub(r'.*?</think>\s*', '', raw, flags=_re.DOTALL).strip()
             result = _json.loads(raw)
@@ -134,13 +135,12 @@ def refine_edge_types_lm(
 def infer_llm(
     nodes: list[dict],
     existing_pairs: set[tuple[str, str]],
+    llm: ILlmProviderService,
     provider: str | None = None,
     model: str | None = None,
     batch_size: int = 60,
 ) -> list[MemoryEdge]:
     """Return candidate edges via LLM semantic analysis."""
-    from memory_os.core.llm_service import _call_llm_direct
-
     all_edges: list[MemoryEdge] = []
 
     def _node_line(n: dict) -> str:
@@ -163,11 +163,12 @@ def infer_llm(
         logger.info(f"[LinkInferrer] LLM batch {i // batch_size + 1}: {len(batch)} nodes")
 
         try:
-            raw = _call_llm_direct(
+            raw = llm.call_llm(
                 user_message=user_message,
                 system_prompt=LINK_INFER_SYSTEM_PROMPT,
                 provider=provider,
                 model=model,
+                prompt_name="link-infer",
             )
             raw = raw.strip()
             if raw.startswith("```"):

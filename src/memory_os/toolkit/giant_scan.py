@@ -19,7 +19,7 @@ from typing import Any
 
 from memory_os.modules.context import ContextRegistry
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.llm_service import DefaultLlmProviderService
+from memory_os.core.telemetry import create_llm_service
 from memory_os.core.storage import FileSystemMemoryStorage
 
 
@@ -223,7 +223,7 @@ class GiantScanRunner:
     def __init__(self, config: MemoryOSConfig):
         self.config = config
         self.root = config.root_dir
-        self.llm = DefaultLlmProviderService()
+        self.llm = create_llm_service(self.config)
         self.proposals_path = (self.root / "agent_proposals" / "giant_scan_proposals.jsonl").resolve()
 
     def run(
@@ -288,6 +288,7 @@ class GiantScanRunner:
                 system_prompt=GIANT_SCAN_SYSTEM_PROMPT,
                 provider=provider,
                 model=model,
+                prompt_name="giant-scan",
             )
         except Exception as exc:
             return {"status": "error", "reason": f"LLM call failed: {exc}"}

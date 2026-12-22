@@ -8,7 +8,7 @@ from memory_os.core.interfaces import IMemoryOSConfig
 
 # Stored in PRAGMA user_version. Raise it with every change to the tables below and
 # migrate older databases in init_db; 0 is any database from before versioning.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def check_schema_version(conn: sqlite3.Connection, source: object) -> int:
@@ -87,7 +87,8 @@ class MemoryOS:
                     latency_ms INTEGER DEFAULT 0,
                     cost REAL DEFAULT 0.0,
                     status TEXT NOT NULL,
-                    created_at TEXT DEFAULT (datetime('now'))
+                    created_at TEXT DEFAULT (datetime('now')),
+                    run_id TEXT NOT NULL DEFAULT ''
                 )
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_name_ver ON memory_os_telemetry(prompt_name, prompt_version)")
@@ -147,11 +148,19 @@ class MemoryOS:
                     algorithm_name TEXT NOT NULL,
                     duration_ms INTEGER NOT NULL,
                     metadata TEXT,
-                    created_at TEXT DEFAULT (datetime('now'))
+                    created_at TEXT DEFAULT (datetime('now')),
+                    run_id TEXT NOT NULL DEFAULT ''
                 )
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_performance_name ON memory_os_performance(algorithm_name)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_performance_created ON memory_os_performance(created_at)")
+
+            # Version 2: telemetry rows name the run that produced them.
+            for table in ("memory_os_telemetry", "memory_os_performance"):
+                columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                if "run_id" not in columns:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_run ON memory_os_telemetry(run_id)")
             
             # Graph Nodes
             conn.execute("""

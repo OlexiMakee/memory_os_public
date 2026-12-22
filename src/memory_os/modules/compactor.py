@@ -13,7 +13,7 @@ from memory_os.core.models import MemoryNode, MemoryEdge, NodeType, EdgeType
 from memory_os.core.exceptions import MemoryOSError, ValidationError
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.storage import FileSystemMemoryStorage
-from memory_os.core.llm_service import DefaultLlmProviderService
+from memory_os.core.telemetry import create_llm_service
 from memory_os.core.llm_json import strip_json_code_fence
 from memory_os.core.scheduler import HardwareScheduler
 from memory_os.core.config import now_local_iso
@@ -125,7 +125,7 @@ class MemoryCompactor:
         self.config = config or MemoryOSConfig()
         self.storage = FileSystemMemoryStorage()
         self.repository = repository or MemoryRepository(self.storage, self.config)
-        self.llm_service = llm_service or DefaultLlmProviderService()
+        self.llm_service = llm_service or create_llm_service(self.config)
 
 
     def _load_jsonl(self, path: Path) -> list[dict[str, Any]]:
@@ -135,7 +135,7 @@ class MemoryCompactor:
         self.repository.emit_event(event)
 
     def _call_llm(self, user_message: str, provider_override: str | None = None, model_override: str | None = None) -> str:
-        return self.llm_service.call_llm(user_message, SYSTEM_PROMPT, provider_override, model_override)
+        return self.llm_service.call_llm(user_message, SYSTEM_PROMPT, provider_override, model_override, prompt_name="compact")
 
     # ------------------------------------------------------------------
     # 3-critic panel
@@ -146,7 +146,7 @@ class MemoryCompactor:
         slim = [{"node_id": n["id"], "type": n.get("type"), "summary": n.get("summary"), "evidence": n.get("evidence", [])} for n in nodes]
         user_msg = json.dumps({"nodes_to_review": slim}, ensure_ascii=False)
         try:
-            raw = self.llm_service.call_llm(user_msg, CRITIC_PROMPT, provider, model)
+            raw = self.llm_service.call_llm(user_msg, CRITIC_PROMPT, provider, model, prompt_name="compact-critic")
             verdicts = json.loads(strip_json_code_fence(raw))
             if isinstance(verdicts, dict):
                 verdicts = [verdicts]
@@ -552,7 +552,7 @@ class MemoryCompactor:
         user_message = json.dumps(user_msg_data, indent=2, ensure_ascii=False)
 
         try:
-            response_text = self.llm_service.call_llm(user_message, COMPRESSION_PROMPT, provider, model)
+            response_text = self.llm_service.call_llm(user_message, COMPRESSION_PROMPT, provider, model, prompt_name="compress")
         except Exception as exc:
             logger.error(f"Error during LLM compression call: {exc}")
             return 1

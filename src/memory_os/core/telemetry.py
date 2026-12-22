@@ -1,9 +1,13 @@
 
-from memory_os.core.logger import get_logger
-logger = get_logger(__name__)
-from memory_os.core.core import MemoryOS
 from memory_os.core.config import MemoryOSConfig
+from memory_os.core.core import MemoryOS
+from memory_os.core.llm_service import DefaultLlmProviderService, LlmCall
+from memory_os.core.logger import get_logger
+from memory_os.core.run_context import current_run_id
 from memory_os.core.telemetry_policy import TelemetryPolicy
+
+logger = get_logger(__name__)
+
 
 class TelemetryRecorder:
     """Logs LLM execution metrics (tokens, latency, cost, and statuses)."""
@@ -38,10 +42,12 @@ class TelemetryRecorder:
         output_tokens: int = 0,
         cached_tokens: int = 0,
         latency_ms: int = 0,
-        cost: float = 0.0,
+        cost: float | None = None,
         status: str = "success"
     ) -> bool:
-        """Record a single LLM execution transaction in SQLite."""
+        """Record a single LLM execution transaction in SQLite. cost None means unknown, not free."""
+        if not self.policy.enabled:
+            return False
         try:
             conn = self.memory_os.get_connection()
             try:
@@ -50,8 +56,8 @@ class TelemetryRecorder:
                     """
                     INSERT INTO memory_os_telemetry (
                         prompt_name, prompt_version, prompt_hash, provider_id, model_id,
-                        input_tokens, output_tokens, cached_tokens, latency_ms, cost, status
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        input_tokens, output_tokens, cached_tokens, latency_ms, cost, status, run_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         prompt_name,
@@ -63,8 +69,9 @@ class TelemetryRecorder:
                         int(output_tokens),
                         int(cached_tokens),
                         int(latency_ms),
-                        float(cost),
-                        status
+                        cost,
+                        status,
+                        current_run_id(),
                     )
                 )
                 conn.commit()
@@ -72,11 +79,13 @@ class TelemetryRecorder:
             finally:
                 conn.close()
         except Exception as e:
-            logger.info(f"[TelemetryRecorder] Logging failed: {e}")
+            logger.warning(f"[TelemetryRecorder] Logging failed: {e}")
             return False
 
     def record_performance(self, algorithm_name: str, duration_ms: int, metadata: str = "{}") -> bool:
         """Record the performance of an internal algorithm."""
+        if not self.policy.enabled:
+            return False
         try:
             conn = self.memory_os.get_connection()
             try:
@@ -84,15 +93,39 @@ class TelemetryRecorder:
                 conn.execute(
                     """
                     INSERT INTO memory_os_performance (
-                        algorithm_name, duration_ms, metadata
-                    ) VALUES (?, ?, ?)
+                        algorithm_name, duration_ms, metadata, run_id
+                    ) VALUES (?, ?, ?, ?)
                     """,
-                    (algorithm_name, int(duration_ms), metadata)
+                    (algorithm_name, int(duration_ms), metadata, current_run_id())
                 )
                 conn.commit()
                 return True
             finally:
                 conn.close()
         except Exception as e:
-            logger.info(f"[TelemetryRecorder] Performance logging failed: {e}")
+            logger.warning(f"[TelemetryRecorder] Performance logging failed: {e}")
             return False
+
+
+_LOCAL_PROVIDERS = {"llama_server", "llama_cpp", "ollama"}
+
+
+def create_llm_service(config: MemoryOSConfig) -> DefaultLlmProviderService:
+    """LLM service that records every request it sends in the project's telemetry."""
+
+    def record(call: LlmCall) -> None:
+        TelemetryRecorder(MemoryOS(config), config).record_run(
+            prompt_name=call.prompt_name,
+            prompt_version="",
+            prompt_hash=call.prompt_hash,
+            provider_id=call.provider,
+            model_id=call.model,
+            input_tokens=call.input_tokens,
+            output_tokens=call.output_tokens,
+            cached_tokens=call.cached_tokens,
+            latency_ms=call.latency_ms,
+            cost=0.0 if call.provider in _LOCAL_PROVIDERS else None,
+            status=call.status,
+        )
+
+    return DefaultLlmProviderService(on_call=record)
