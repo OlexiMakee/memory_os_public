@@ -249,7 +249,7 @@ class MemoryDaemon:
             result = subprocess.run(
                 ["bash", script_path],
                 capture_output=True,
-                text=True,
+                encoding="utf-8", errors="replace",
                 timeout=120,
                 env={**os.environ, **(env or {})},
             )

@@ -206,7 +206,7 @@ def _call_llama_cpp(
                 json.dump(response_schema, fh)
             cmd += ["--json-schema-file", schema_file]
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
         if result.returncode != 0:
             raise RuntimeError(f"llama-completion exited {result.returncode}: {result.stderr[:300]}")
         output = result.stdout  # noqa: S603 — binary path validated by _discover_llama_cpp

@@ -18,7 +18,7 @@ class ContextRegistry:
     def rel(self, path: Path) -> str:
         """Get relative path string."""
         try:
-            return str(path.relative_to(self.root_dir))
+            return path.relative_to(self.root_dir).as_posix()
         except ValueError:
             return str(path)
 

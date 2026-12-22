@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import random
 import shutil
-import time
 from pathlib import Path
 
 import pytest
@@ -11,6 +10,7 @@ import pytest
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.patch import PatchValidationError, RelationPatchStore
 from memory_os.core.storage import FileSystemMemoryStorage
+from memory_os.toolkit import link_inferrer
 from memory_os.toolkit.link_inferrer import LinkInferrer
 
 WORDS = ["payment", "invoice", "customer", "pipeline", "reporting", "billing", "onboard", "pricing",
@@ -121,19 +121,29 @@ def test_same_graph_gives_same_edges(tmp_path):
 
 
 @pytest.mark.parametrize("method", ["text", "cascade"])
-def test_scoped_run_touches_only_focus_edges_and_is_fast(tmp_path, method):
+def test_scoped_run_touches_only_focus_edges_and_scores_linearly(tmp_path, method, monkeypatch):
     nodes = _graph(1000)
     focus = nodes[123]["id"]
     config = _root(tmp_path, nodes)
 
-    started = time.perf_counter()
+    scored = 0
+
+    def counted(func):
+        def wrapper(*args, **kwargs):
+            nonlocal scored
+            scored += 1
+            return func(*args, **kwargs)
+        return wrapper
+
+    monkeypatch.setattr(link_inferrer, "_text_score", counted(link_inferrer._text_score))
+    monkeypatch.setattr(link_inferrer._BM25, "score", counted(link_inferrer._BM25.score))
     assert LinkInferrer(config).run(method=method, resource_mode="quiet", min_score=0.3, focus_nodes=[focus]) == 0
-    elapsed = time.perf_counter() - started
 
     edges = _read(config.memory_dir / "edges.jsonl")
     assert edges
     assert all(focus in (e["source"], e["target"]) for e in edges)
-    assert elapsed < 1.0
+    # A full run scores about N*N/2 pairs. Counted, not timed: shared CI runners stall for seconds.
+    assert 0 < scored <= 3 * len(nodes)
 
 
 def test_scoped_run_rejects_unknown_node(tmp_path, capsys):

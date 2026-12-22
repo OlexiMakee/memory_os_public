@@ -149,7 +149,7 @@ class UndoService:
                 ["git", "status", "--porcelain"],
                 cwd=self.config.root_dir,
                 capture_output=True,
-                text=True,
+                encoding="utf-8", errors="replace",
                 check=False,
             )
             return res.returncode == 0 and not res.stdout.strip()
@@ -172,7 +172,7 @@ class UndoService:
                         ["git", "checkout", "HEAD~1", "--"] + valid_files,
                         cwd=self.config.root_dir,
                         capture_output=True,
-                        text=True,
+                        encoding="utf-8", errors="replace",
                         check=False,
                     )
                     if res.returncode == 0:
@@ -185,7 +185,7 @@ class UndoService:
                 ["git", "revert", "HEAD", "--no-edit"],
                 cwd=self.config.root_dir,
                 capture_output=True,
-                text=True,
+                encoding="utf-8", errors="replace",
                 check=False,
             )
             if res.returncode == 0:

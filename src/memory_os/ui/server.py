@@ -564,7 +564,7 @@ class UIHTTPRequestHandler(BaseHTTPRequestHandler):
                     cmd.append("--dry-run")
 
                 try:
-                    result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+                    result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=180)
                     output = (result.stdout + result.stderr).strip()
                     self._json_response({
                         "status": "ok" if result.returncode == 0 else "error",

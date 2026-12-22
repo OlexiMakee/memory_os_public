@@ -23,7 +23,7 @@ from memory_os.core.repository import MemoryRepository
 from memory_os.core.safe_id import validate_safe_id, validate_safe_node_id
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.core.models import MemoryNode
-from memory_os.core.config import now_local_iso
+from memory_os.core.config import now_local_iso, user_timezone
 from memory_os.toolkit.agent_limits import agent_limit_active, format_agent_limit_summary
 from memory_os.toolkit.agent_comm_store import AgentCommStore, utc_now_iso
 from memory_os.toolkit.agent_registry import load_agent_registry
@@ -39,21 +39,6 @@ _VALID_MESSAGE_KINDS = {"TASK_ASSIGN", "STATUS_REPORT", "DIRECT"}
 
 def _now_iso() -> str:
     return utc_now_iso()
-
-
-def _user_timezone(config: MemoryOSConfig) -> timezone:
-    tz_name = (
-        os.environ.get("MEMORY_OS_USER_TZ")
-        or config.data.get("user_timezone")
-        or config.data.get("timezone")
-        or ""
-    ).strip()
-    if tz_name:
-        try:
-            return ZoneInfo(tz_name)  # type: ignore[return-value]
-        except ZoneInfoNotFoundError:
-            pass
-    return datetime.now().astimezone().tzinfo or UTC
 
 
 def _coerce_timezone(value: str) -> timezone:
@@ -276,7 +261,7 @@ class AgentComm:
             id=f"comm:{event_id}",
             type="fact",
             summary=summary,
-            evidence=[str(self.events_path.relative_to(self.root))],
+            evidence=[self.events_path.relative_to(self.root).as_posix()],
             status="observed",
             freshness=now_local_iso(self.config),
             trust="extracted",
@@ -368,11 +353,11 @@ class AgentComm:
                 "tmux_target": target,
                 "task_id": task_id,
                 "message": _short_text(normalized_message, 120),
-                "inbox_path": str(inbox_path.relative_to(self.root)),
+                "inbox_path": inbox_path.relative_to(self.root).as_posix(),
             }
         )
 
-        header_ts = datetime.now(_user_timezone(self.config)).isoformat(timespec="seconds")
+        header_ts = datetime.now(user_timezone(self.config)).isoformat(timespec="seconds")
         formatted_text = f"[SWARM MESSAGE kind={kind} task={task_id} sender={sender} ts={header_ts}]\n{normalized_message}\n[END SWARM MESSAGE]"
         try:
             if kind == "STATUS_REPORT":
@@ -466,7 +451,7 @@ class AgentComm:
                 "tmux_target": target,
                 "task_id": task_id,
                 "message": _short_text(message, 120),
-                "inbox_path": str(inbox_path.relative_to(self.root)),
+                "inbox_path": inbox_path.relative_to(self.root).as_posix(),
                 "transport": self.transport.name,
             }
         )
@@ -620,13 +605,13 @@ class AgentComm:
             "task_count": len(task_rows),
             "message_count": len(shown),
             "unread_remaining": max(0, len(inbox_rows) - limit) if unread_only else 0,
-            "now": datetime.now(_user_timezone(self.config)).isoformat(timespec="seconds"),
+            "now": datetime.now(user_timezone(self.config)).isoformat(timespec="seconds"),
         }
 
     def status(self) -> dict[str, Any]:
         registry = load_agent_registry(self.root)
         agents = registry.get("agent", {})
-        user_tz = _user_timezone(self.config)
+        user_tz = user_timezone(self.config)
         tmux_targets = {
             agent_id: self._resolve_tmux_target(agent_id)
             for agent_id in agents
@@ -673,7 +658,7 @@ class AgentComm:
         return events[-limit:]
 
     def resume_report(self, limit: int = 5) -> dict[str, Any]:
-        user_tz = _user_timezone(self.config)
+        user_tz = user_timezone(self.config)
         events = self._load_comm_events()
         events.sort(key=lambda e: e.get("ts", ""))
         status_reports = [e for e in events if e.get("kind") == "STATUS_REPORT"]
@@ -780,7 +765,7 @@ def format_status_text(status: dict[str, Any]) -> str:
 def format_feed_text(events: list[dict[str, Any]]) -> str:
     if not events:
         return "=== Memory OS Live Feed ===\n(no inter-agent communication events recorded)"
-    user_tz = _user_timezone(MemoryOSConfig())
+    user_tz = user_timezone(MemoryOSConfig())
     now_str = datetime.now(user_tz).isoformat(timespec="seconds")
     lines = [f"=== Memory OS Live Feed ===  now: {now_str}"]
     for ev in events:

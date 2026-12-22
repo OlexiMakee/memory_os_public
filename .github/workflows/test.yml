@@ -52,8 +52,10 @@ jobs:
         ruff check src tests .github/scripts
 
   test:
+    # GitHub tests Windows only. macOS runs on the maintainer's machine; Linux is not tested for now.
     needs: policy
-    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
@@ -74,12 +76,12 @@ jobs:
         pip install -e ".[dev]"
 
     - name: Run tests
-      run: pytest tests -q -W error::DeprecationWarning:memory_os
+      run: pytest tests -q -o faulthandler_timeout=60 -W error::DeprecationWarning:memory_os
 
   test-next:
     # Next CPython prerelease: early warning, never blocks a merge.
     needs: policy
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     continue-on-error: true
     steps:
     - uses: actions/checkout@v7
@@ -96,10 +98,10 @@ jobs:
         pip install -e ".[dev]"
 
     - name: Run tests
-      run: pytest tests -q -W error::DeprecationWarning:memory_os
+      run: pytest tests -q -o faulthandler_timeout=60 -W error::DeprecationWarning:memory_os
 
   windows-smoke:
-    # Real Windows run of the CLI graph lifecycle (no fcntl there). Full suite stays on Linux.
+    # Real Windows run of the CLI graph lifecycle (no fcntl there).
     needs: policy
     runs-on: windows-latest
     steps:

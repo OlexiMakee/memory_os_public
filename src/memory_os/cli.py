@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 import shutil
 import sys
@@ -36,6 +37,7 @@ if _env_file.exists():
         os.environ.setdefault(_k.strip(), _v.strip())
 
 from memory_os import MemoryOSConfig
+from memory_os.core.exceptions import ConfigInvalidError
 
 DEFAULT_WORKFLOWS = """# Workflows
 
@@ -1376,6 +1378,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    # Piped stdout on Windows defaults to a legacy code page and fails on non-Latin text.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     if len(sys.argv) == 1:
         parser = build_parser()
         parser.print_help()
@@ -1400,7 +1406,11 @@ def main() -> int:
         # Default to current working directory if no root or config given
         config_path = str(Path.cwd() / "memory_os.config.json")
         
-    config = MemoryOSConfig(config_path, space=args.space)
+    try:
+        config = MemoryOSConfig(config_path, space=args.space)
+    except ConfigInvalidError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     return args.func(args, config)
 
 if __name__ == "__main__":

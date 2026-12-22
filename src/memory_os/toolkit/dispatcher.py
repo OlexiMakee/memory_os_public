@@ -133,7 +133,7 @@ class CliAgentAdapter:
             proc = subprocess.run(
                 cmd,
                 capture_output=True,
-                text=True,
+                encoding="utf-8", errors="replace",
                 timeout=timeout,
                 cwd=str(self.root),
                 env=run_env,
@@ -298,7 +298,7 @@ class DispatcherEngine:
             pack = self.root / "agent_context" / "context_packs" / f"handoff_{task_id}.md"
             if pack.exists():
                 try:
-                    evidence_parts.append(str(pack.relative_to(self.root)))
+                    evidence_parts.append(pack.relative_to(self.root).as_posix())
                 except ValueError:
                     pass
 
@@ -339,7 +339,7 @@ class DispatcherEngine:
                 try:
                     ev = Path(result.evidence_path)
                     if ev.exists():
-                        evidence_parts.append(str(ev.relative_to(self.root)))
+                        evidence_parts.append(ev.relative_to(self.root).as_posix())
                 except (ValueError, OSError):
                     pass
 
@@ -400,7 +400,7 @@ class DispatcherEngine:
         t0 = time.monotonic()
         try:
             proc = subprocess.run(
-                cmd, capture_output=True, text=True,
+                cmd, capture_output=True, encoding="utf-8", errors="replace",
                 timeout=timeout, cwd=str(self.root), env=run_env,
             )
             duration = time.monotonic() - t0
@@ -459,7 +459,7 @@ class DispatcherEngine:
         t0 = time.monotonic()
         try:
             proc = subprocess.run(
-                cmd, capture_output=True, text=True,
+                cmd, capture_output=True, encoding="utf-8", errors="replace",
                 timeout=timeout, cwd=str(self.root),
             )
             duration = time.monotonic() - t0

@@ -165,7 +165,7 @@ class ReleaseChecker:
                 cmd,
                 cwd=str(self.config.root_dir),
                 capture_output=True,
-                text=True,
+                encoding="utf-8", errors="replace",
                 timeout=30,
                 env=env,
             )
@@ -396,7 +396,7 @@ class ReleaseChecker:
         except_hits = []
         for path in source_root.rglob("*.py"):
             rel = path.relative_to(source_root)
-            rel_str = f"src/memory_os/{rel}"
+            rel_str = f"src/memory_os/{rel.as_posix()}"
             try:
                 text = path.read_text(encoding="utf-8", errors="ignore")
                 tree = ast.parse(text)
@@ -447,7 +447,7 @@ class ReleaseChecker:
             self.config.root_dir / "DEV_STRATEGY.md",
             self.config.root_dir / "agent_context" / "IMPORTANT_PROPOSAL.md",
         ]
-        present = [str(p.relative_to(self.config.root_dir)) for p in private_files if p.exists()]
+        present = [p.relative_to(self.config.root_dir).as_posix() for p in private_files if p.exists()]
         return ReleaseCheck(
             "public-private-files",
             not present,

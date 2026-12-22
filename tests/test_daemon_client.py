@@ -56,6 +56,7 @@ def test_daemon_client_prefers_unix_socket(tmp_path, monkeypatch):
             return None
 
     monkeypatch.setattr("memory_os.toolkit.daemon_client.socket.socket", lambda *args: FakeSocket())
+    monkeypatch.setattr("memory_os.toolkit.daemon_client.socket.AF_UNIX", 1, raising=False)
 
     response = DaemonClient(tmp_path, port=22467).request("/space", method="POST", body={"space": "dev"})
 

@@ -51,7 +51,7 @@ def cmd_spec(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     if action == "constitution":
         path = manager.ensure_constitution(force=args.force)
         if args.format == "json":
-            print(json.dumps({"path": str(path.relative_to(manager.root))}, ensure_ascii=False, indent=2))
+            print(json.dumps({"path": path.relative_to(manager.root).as_posix()}, ensure_ascii=False, indent=2))
         else:
             print(f"Wrote {path.relative_to(manager.root)}")
         return 0

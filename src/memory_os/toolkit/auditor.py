@@ -220,7 +220,7 @@ def auto_transition_proposals(root: Path) -> list[str]:
                 if test_path.exists():
                     # Run unittest on the file
                     cmd = [sys.executable, "-m", "unittest", test_file]
-                    res = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True)
+                    res = subprocess.run(cmd, cwd=str(root), capture_output=True, encoding="utf-8", errors="replace")
                     if res.returncode != 0:
                         tests_passed = False
                         messages.append(f"Verification failed for proposal {prop_id}: test {test_file} failed.")

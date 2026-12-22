@@ -40,9 +40,8 @@ def validate_safe_node_id(value: str, label: str = "node id") -> str:
 
     Node IDs use an established 'file:queue.py' / 'class:TaskQueue' style
     namespace convention (see core/adapters.py) that validate_safe_id's
-    stricter charset would reject. ':' is not a path separator on any
-    platform this project targets, so it's safe to allow here while still
-    rejecting '/', '\\\\', and any leading '.' (which blocks '../' traversal
+    stricter charset would reject. ':' is invalid in Windows file names, so
+    use portable_file_name() for paths. Still rejects '/', '\\\\', and any leading '.' (which blocks '../' traversal
     the same way validate_safe_id does).
     """
     if not isinstance(value, str) or not _SAFE_NODE_ID_RE.match(value):
@@ -51,6 +50,11 @@ def validate_safe_node_id(value: str, label: str = "node id") -> str:
             "only, with no path separators, and must not start with '.'"
         )
     return value
+
+
+def portable_file_name(node_id: str) -> str:
+    """Node id as a file name valid on every OS: Windows rejects ':' and a repo is shared between systems."""
+    return node_id.replace(":", "__")
 
 
 _RE_NON_ASCII_NODE_SLUG = re.compile(r"[^a-z0-9._:-]+")
