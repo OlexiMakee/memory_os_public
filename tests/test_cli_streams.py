@@ -86,6 +86,7 @@ def test_link_infer_and_prune_report_what_changed(project, tmp_path: Path) -> No
         encoding="utf-8",
     )
     edges_path = tmp_path / "memory" / "edges.jsonl"
+    edges_path.write_text("", encoding="utf-8")
     argv = ["link-infer", "--resource-mode", "quiet", "--json"]
 
     proposed = json.loads(project(*argv, "--dry-run")[1])
