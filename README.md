@@ -85,7 +85,7 @@ All verification features — deterministic evidence gates, native **SARIF 2.1.0
 
 * **Memory & Graph:** `init`, `integrate`, `memory write|log|show|revert|health|curate|browse`, `sync`, `search`, `query`, `backlinks`, `link-infer`, `compact`, `compress`, `prune`, `transition`, `graph-map`, `snapshot`, `ui`
 * **Verification & Security:** `validate`, `audit`, `doctor`, `spec`, `contract`, `context`, `evidence`, `review-pack`, `change-size`, `security scan`, `eval`, `release-check`
-* **Multi-Agent Coordination:** `task`, `comm`, `feed`, `handoff`, `plan`, `dispatch`, `git-commit-safe`, `exec-indexed`, `exec-search`
+* **Multi-Agent Coordination:** `task`, `comm`, `feed`, `handoff`, `session start|verify|stamp` (verified resumable handoffs, [`docs/SESSION_CONTINUITY.md`](src/memory_os/docs/SESSION_CONTINUITY.md)), `plan`, `dispatch`, `git-commit-safe`, `exec-indexed`, `exec-search`
 * **MCP & Skills:** `mcp`, `mcp-install`, `skills`, `export-skills`, `prompt`, `idea`, `route`, `budget`, `provider`, `adapters`
 
 ---

@@ -124,6 +124,8 @@ jobs:
         memory_os sync
         memory_os validate
         memory_os search 'Windows smoke'
+        memory_os session stamp --status in_progress --next-action 'memory_os session verify: ok' --verification 'smoke=passed'
+        memory_os session verify
 
     - name: File-lock tests
       run: pytest tests/test_file_lock.py -q
