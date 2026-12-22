@@ -34,12 +34,13 @@ class UndoService:
         patches_to_rollback = self._resolve_patches_for_task(target_task_id)
         modified_files = self._resolve_modified_files_for_task(target_task_id)
 
-        if not target_task_id and not patches_to_rollback and not modified_files:
+        if not patches_to_rollback and not modified_files:
             return {
                 "ok": False,
                 "task_id": task_id,
                 "dry_run": dry_run,
-                "error": "No revertible task, patch, or event found",
+                "error": f"No revertible patch or file found for task '{target_task_id}'" if target_task_id
+                else "No revertible task, patch, or event found",
                 "patches_rolled_back": [],
                 "git_clean": self._is_git_workspace_clean(),
                 "git_reverted": False,
@@ -65,13 +66,30 @@ class UndoService:
                 "details": f"Dry run: would undo task '{target_task_id or 'latest'}'",
             }
 
+        git_error: str | None = None
         rolled_back_ids = []
         for patch in patches_to_rollback:
             if self.patch_store.rollback(patch.id):
                 rolled_back_ids.append(patch.id)
 
         if git_clean:
-            git_reverted, reverted_files = self._revert_git_changes(target_task_id, modified_files)
+            reverted_files, git_error = self._revert_git_changes(modified_files)
+            git_reverted = bool(reverted_files)
+        elif modified_files:
+            git_error = "the git workspace has uncommitted changes"
+
+        if not rolled_back_ids and not reverted_files:
+            return {
+                "ok": False,
+                "task_id": target_task_id,
+                "dry_run": False,
+                "error": f"Nothing was undone: {git_error or 'no patch could be rolled back'}",
+                "patches_rolled_back": [],
+                "git_clean": git_clean,
+                "git_reverted": False,
+                "git_error": git_error,
+                "reverted_files": [],
+            }
 
         self._log_undo_event(target_task_id, rolled_back_ids, git_reverted, reverted_files)
 
@@ -82,6 +100,7 @@ class UndoService:
             "patches_rolled_back": rolled_back_ids,
             "git_clean": git_clean,
             "git_reverted": git_reverted,
+            "git_error": git_error,
             "reverted_files": reverted_files,
             "details": f"Successfully undid task '{target_task_id or 'latest'}'",
         }
@@ -123,8 +142,7 @@ class UndoService:
                     or any(task_id in ev for ev in p.evidence)
                 )
             ]
-            if matching:
-                return matching
+            return matching
 
         return [patches[-1]]
 
@@ -156,44 +174,27 @@ class UndoService:
         except (subprocess.SubprocessError, OSError):
             return False
 
-    def _revert_git_changes(
-        self,
-        task_id: str | None,
-        modified_files: list[str],
-    ) -> tuple[bool, list[str]]:
-        if modified_files:
-            valid_files = [
-                f for f in modified_files
-                if (self.config.root_dir / f).exists() or Path(f).exists()
-            ]
-            if valid_files:
-                try:
-                    res = subprocess.run(
-                        ["git", "checkout", "HEAD~1", "--"] + valid_files,
-                        cwd=self.config.root_dir,
-                        capture_output=True,
-                        encoding="utf-8", errors="replace",
-                        check=False,
-                    )
-                    if res.returncode == 0:
-                        return True, valid_files
-                except (subprocess.SubprocessError, OSError):
-                    pass
-
+    def _revert_git_changes(self, modified_files: list[str]) -> tuple[list[str], str | None]:
+        """Restore only the task's own files; HEAD itself may belong to unrelated work."""
+        valid_files = [
+            f for f in modified_files
+            if (self.config.root_dir / f).exists() or Path(f).exists()
+        ]
+        if not valid_files:
+            return [], None
         try:
             res = subprocess.run(
-                ["git", "revert", "HEAD", "--no-edit"],
+                ["git", "checkout", "HEAD~1", "--", *valid_files],
                 cwd=self.config.root_dir,
                 capture_output=True,
                 encoding="utf-8", errors="replace",
                 check=False,
             )
-            if res.returncode == 0:
-                return True, modified_files
-        except (subprocess.SubprocessError, OSError):
-            pass
-
-        return False, []
+        except (subprocess.SubprocessError, OSError) as exc:
+            return [], str(exc)
+        if res.returncode != 0:
+            return [], res.stderr.strip() or f"git checkout exited with {res.returncode}"
+        return valid_files, None
 
     def _log_undo_event(
         self,
