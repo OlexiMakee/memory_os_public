@@ -13,6 +13,9 @@ class StorageError(MemoryOSError):
     """Raised when there is an issue reading from or writing to storage."""
     pass
 
+class SchemaVersionError(StorageError):
+    """Raised when the SQLite database was written by a newer memory_os."""
+
 class ValidationError(MemoryOSError):
     """Raised when a task capsule, node, or edge fails schema validation."""
     pass

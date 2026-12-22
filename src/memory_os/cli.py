@@ -25,6 +25,7 @@ from memory_os.cli_groups.misc_cmds import (cmd_giant_scan, cmd_pipeline, cmd_ex
 from memory_os.cli_groups.graph_cmds import (cmd_edge, cmd_graph, cmd_warn)
 from memory_os.cli_groups.standards_cmds import cmd_standards
 from memory_os.cli_groups.session_cmds import register_session_parser
+from memory_os.cli_groups.backup_cmds import register_backup_parser
 
 
 # Load .env from the current working directory (the user's project root)
@@ -38,7 +39,7 @@ if _env_file.exists():
         os.environ.setdefault(_k.strip(), _v.strip())
 
 from memory_os import MemoryOSConfig
-from memory_os.core.exceptions import ConfigInvalidError
+from memory_os.core.exceptions import ConfigInvalidError, SchemaVersionError
 
 DEFAULT_WORKFLOWS = """# Workflows
 
@@ -1280,6 +1281,7 @@ def build_parser() -> argparse.ArgumentParser:
     handoff_build.set_defaults(func=cmd_handoff)
 
     register_session_parser(subparsers)
+    register_backup_parser(subparsers)
 
     # ------------------------------------------------------------------ #
     # Agent Communication Toolkit                                         #
@@ -1460,6 +1462,9 @@ def main() -> int:
         code = args.func(args, config)
         sys.stdout.flush()
         return code
+    except SchemaVersionError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     except BrokenPipeError:
         # The reader (`| head`) is gone; without this the interpreter fails again while flushing at exit.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

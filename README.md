@@ -125,6 +125,17 @@ Exceptions need a reason: one line with `# standards: allow <rule>`, or the whol
 
 Data goes to stdout, messages to stderr. Exit codes: `0` success, `1` failure or findings, `2` bad arguments or configuration, `130` Ctrl+C, `141` closed pipe. Agent-facing commands accept `--json`; some older ones use `--format json`.
 
+### Backup and restore
+
+```bash
+memory_os backup create                 # prints the path of the new zip in memory/backups/
+memory_os backup verify <file>          # checksums, schema version, space
+memory_os backup restore <file> --dry-run
+memory_os backup restore <file>         # backs up the current state first
+```
+
+A backup holds the JSONL graph, its archive, task capsules and the SQLite database of one space. Each file is copied consistently, but not all of them at one instant: stop agents that are writing first. The database records its schema version; an older one is migrated on open, a newer one is refused with exit code 2.
+
 ## Supported Python
 
 Every CPython release that is not end-of-life (currently 3.11-3.15). `pyproject.toml` is the only place versions are declared: CI builds its test matrix from the classifiers, runs the next CPython prerelease as a non-blocking job, and a weekly job fails when the floor reaches end-of-life or a new stable release is missing.

@@ -14,7 +14,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
     """Concrete implementation of IMemoryStorage using the local filesystem with flock concurrency control."""
 
     @contextmanager
-    def _locked(self, filepath: Path, mode: str) -> Iterator[None]:
+    def locked(self, filepath: Path, mode: str) -> Iterator[None]:
         """Acquire an advisory flock for the file.
         
         mode: 'sh' for shared (LOCK_SH, for reads), 'ex' for exclusive (LOCK_EX, for writes)
@@ -30,7 +30,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
             yield
 
     def load_jsonl(self, filepath: Path) -> list[dict[str, Any]]:
-        with self._locked(filepath, "sh"):
+        with self.locked(filepath, "sh"):
             if not filepath.exists():
                 return []
             items = []
@@ -45,7 +45,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
 
     def iter_jsonl(self, filepath: Path, contains: str = "") -> Iterator[dict[str, Any]]:
         """Stream rows; `contains` skips json.loads for lines that cannot match (raw substring)."""
-        with self._locked(filepath, "sh"):
+        with self.locked(filepath, "sh"):
             if not filepath.exists():
                 return
             with open(filepath, encoding="utf-8") as f:
@@ -83,7 +83,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
             return f.read(1) != b"\n"
 
     def save_jsonl(self, filepath: Path, items: list[dict[str, Any]]) -> None:
-        with self._locked(filepath, "ex"):
+        with self.locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
             unparsable = self._unparsable_lines(filepath)
             if unparsable:
@@ -102,7 +102,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
             os.replace(tmp_path, filepath)
 
     def append_jsonl(self, filepath: Path, item: dict[str, Any]) -> None:
-        with self._locked(filepath, "ex"):
+        with self.locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
             # A writer killed mid-append leaves no trailing newline; without one the new row would merge into it.
             separator = "\n" if self._lacks_trailing_newline(filepath) else ""
@@ -110,7 +110,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
                 f.write(separator + json.dumps(item) + "\n")
 
     def load_json(self, filepath: Path) -> dict[str, Any]:
-        with self._locked(filepath, "sh"):
+        with self.locked(filepath, "sh"):
             if not filepath.exists():
                 return {}
             try:
@@ -134,7 +134,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
                 raise e
 
     def save_json(self, filepath: Path, item: dict[str, Any]) -> None:
-        with self._locked(filepath, "ex"):
+        with self.locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = filepath.with_name(f".{filepath.name}.{os.getpid()}.tmp")
             with open(tmp_path, "w", encoding="utf-8") as f:
@@ -142,7 +142,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
             os.replace(tmp_path, filepath)
 
     def read_lines(self, filepath: Path) -> list[str]:
-        with self._locked(filepath, "sh"):
+        with self.locked(filepath, "sh"):
             if not filepath.exists():
                 return []
             with open(filepath, encoding="utf-8") as f:
@@ -152,7 +152,7 @@ class FileSystemMemoryStorage(IMemoryStorage):
         return filepath.exists()
 
     def get_sha256(self, filepath: Path) -> str:
-        with self._locked(filepath, "sh"):
+        with self.locked(filepath, "sh"):
             if not filepath.exists():
                 return ""
             h = hashlib.sha256()
