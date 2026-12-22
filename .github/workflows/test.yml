@@ -118,6 +118,7 @@ jobs:
       shell: bash
       run: |
         mkdir smoke && cd smoke
+        echo '# smoke' > README.md
         memory_os init
         memory_os memory write --type fact --summary 'Windows smoke node' --evidence README.md --tags smoke
         memory_os sync
