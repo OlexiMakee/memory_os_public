@@ -197,7 +197,7 @@ class DispatcherEngine:
         """Pre-dispatch hook: build context pack via ContextPackBuilder."""
         try:
             from memory_os.core.config import MemoryOSConfig
-            from memory_os.core.context_pack import ContextPackBuilder
+            from memory_os.toolkit.context_pack import ContextPackBuilder
             from memory_os.toolkit.task_kernel import TaskKernel
 
             resolved_task = task_text

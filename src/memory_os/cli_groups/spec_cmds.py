@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -117,7 +118,7 @@ def cmd_contract(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_context(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.core.context_pack import ContextPackBuilder
+    from memory_os.toolkit.context_pack import ContextPackBuilder
 
     builder = ContextPackBuilder(config)
     pack = builder.build(
@@ -150,7 +151,7 @@ def cmd_context(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_evidence(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.core.evidence import EvidenceStore, bundle_to_markdown
+    from memory_os.toolkit.evidence import EvidenceStore, bundle_to_markdown
 
     store = EvidenceStore(config)
     action = args.evidence_action

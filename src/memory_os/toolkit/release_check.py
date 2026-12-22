@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.context_pack import ContextPackBuilder
+from memory_os.toolkit.context_pack import ContextPackBuilder
 from memory_os.core.core import MemoryOS
 from memory_os.core.disk_guard import DiskGuard
 from memory_os.core.security_scan import SecurityScanner
@@ -107,6 +107,41 @@ class ReleaseCheck:
             "detail": self.detail,
             "severity": self.severity,
         }
+
+
+def layer_violations(tree: ast.AST, rel: Path, order: list[str]) -> list[tuple[int, str]]:
+    """Imports in `rel` (path inside the package) that point to a higher layer.
+
+    Function-level imports count too: deferring an import hides a cycle, it does not remove it.
+    """
+    layer = rel.parts[0] if len(rel.parts) > 1 else rel.stem
+    if layer not in order:
+        return []
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level:
+            package = ["memory_os", *rel.parts[:-1]]
+            base = package[: len(package) - node.level + 1]
+            modules = [".".join([*base, *filter(None, [node.module])])]
+            if modules == ["memory_os"]:
+                modules = [f"memory_os.{alias.name}" for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module == "memory_os":
+            modules = [f"memory_os.{alias.name}" for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            modules = [node.module or ""]
+        else:
+            continue
+        for module in modules:
+            root, _, rest = module.partition(".")
+            if root != "memory_os":
+                continue
+            name = rest.split(".")[0]
+            target = name if name in order else "memory_os"
+            if order.index(target) > order.index(layer):
+                found.append((node.lineno, f"{layer} imports higher layer {target}"))
+    return found
 
 
 class ReleaseChecker:
@@ -384,6 +419,7 @@ class ReleaseChecker:
             from memory_os.core.toml_compat import load_toml_path
             ownership = load_toml_path(ownership_file)
             canonical = ownership.get("canonical_modules", {})
+            layers = ownership.get("layers", {}).get("order", [])
             forbidden_patterns = ownership.get("forbidden_patterns", {})
         except Exception as exc:
             return ReleaseCheck("architecture-boundaries", False, f"failed to load architecture.toml: {exc}")
@@ -403,6 +439,7 @@ class ReleaseChecker:
             except Exception:
                 continue
 
+            import_hits.extend(f"{rel_str}:{line} {reason}" for line, reason in layer_violations(tree, rel, layers))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:

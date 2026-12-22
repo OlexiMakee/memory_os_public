@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.evidence import EvidenceStore
+from memory_os.toolkit.evidence import EvidenceStore
 from memory_os.core.security_scan import SecurityScanner, to_sarif
 from memory_os.toolkit.ci_gate import CIGateOptions, CIGateRunner, render_pr_comment
 

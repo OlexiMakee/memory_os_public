@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from memory_os import MemoryOSConfig
-from memory_os.toolkit.agent_registry import KNOWN_AGENTS
+from memory_os.core.agents import KNOWN_AGENTS
 
 def cmd_task(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.toolkit.task_kernel import TaskKernel

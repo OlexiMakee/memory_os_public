@@ -78,3 +78,22 @@ def test_skeptic_warns_when_src_changed_without_tests(tmp_path: Path):
     assert report["findings"][0]["rule"] == "source-without-tests"
     md = skeptic_to_markdown(report)
     assert "Skeptic Adversarial Audit: **PASS**" in md
+
+
+def test_skeptic_allows_empty_bodies_only_where_an_interface_is_declared():
+    code = """
+class Port(Protocol[T]):
+    def send(self): ...
+
+class Base(abc.ABC):
+    @abc.abstractmethod
+    def load(self):
+        pass
+
+    def forgotten(self):
+        pass
+"""
+    findings = audit_python_source(code, "src/app.py")
+    assert [f.message for f in findings if f.rule == "stub-body"] == [
+        "public function 'forgotten' has an empty stub body"
+    ]

@@ -80,7 +80,7 @@ def cmd_eval(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_route(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.core.routing_policy import RoutingPolicy
+    from memory_os.toolkit.routing_policy import RoutingPolicy
 
     decision = RoutingPolicy(config).route(args.task)
     if args.format == "json":
@@ -90,7 +90,7 @@ def cmd_route(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_budget(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.core.routing_policy import RoutingPolicy
+    from memory_os.toolkit.routing_policy import RoutingPolicy
 
     status = RoutingPolicy(config).budget_status()
     if args.format == "json":
@@ -170,7 +170,7 @@ def cmd_run(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_provider(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    from memory_os.core.routing_policy import RoutingPolicy
+    from memory_os.toolkit.routing_policy import RoutingPolicy
 
     policy = RoutingPolicy(config)
     if args.provider_action == "list":

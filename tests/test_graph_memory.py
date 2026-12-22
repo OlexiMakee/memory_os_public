@@ -196,7 +196,7 @@ def test_semantic_search_fallback_cosine(root):
     # Matching case: cosine(q, node) = 1.0 exceeds the configured default.
     searcher = MemorySearcher(config)
     with patch(
-        "memory_os.toolkit.embedding_provider.EmbeddingProvider._embed",
+        "memory_os.modules.embedding_provider.EmbeddingProvider._embed",
         return_value=[1.0, 0.0, 0.0],
     ):
         results = searcher.search_memory(QUERY_MATCH)
@@ -207,7 +207,7 @@ def test_semantic_search_fallback_cosine(root):
     # Non-matching case: cosine(q, node) = 0.0 is below the configured default.
     # Different query string → different cache key, guaranteed cache miss.
     with patch(
-        "memory_os.toolkit.embedding_provider.EmbeddingProvider._embed",
+        "memory_os.modules.embedding_provider.EmbeddingProvider._embed",
         return_value=[0.0, 1.0, 0.0],
     ):
         results_no = searcher.search_memory(QUERY_NO_MATCH)
@@ -245,10 +245,10 @@ def test_semantic_search_uses_configured_similarity_threshold(root, semantic):
 
     searcher = MemorySearcher(config)
     with patch(
-        "memory_os.toolkit.embedding_provider.EmbeddingProvider._embed",
+        "memory_os.modules.embedding_provider.EmbeddingProvider._embed",
         return_value=[0.7, 0.714142842854285],
     ), patch(
-        "memory_os.toolkit.embedding_provider.EmbeddingProvider.embed_nodes",
+        "memory_os.modules.embedding_provider.EmbeddingProvider.embed_nodes",
         return_value={node_id: [1.0, 0.0]},
     ):
         results = searcher.search_memory("qqqopaque", semantic=semantic)
@@ -874,7 +874,7 @@ def test_sync_graph_nodes_lazily_creates_and_caches_indexer_when_absent(root):
 def test_incremental_stale_index_repair(root, monkeypatch):
     from memory_os.core.patch import RelationPatchStore
     from memory_os.modules.search import MemorySearcher
-    from memory_os.toolkit.embedding_provider import EmbeddingProvider
+    from memory_os.modules.embedding_provider import EmbeddingProvider
 
     config = _cfg(root)
     node1 = {
@@ -980,7 +980,7 @@ def test_incremental_stale_index_repair(root, monkeypatch):
 
 def test_embedding_provider_llama_server_parsing(root):
     from unittest.mock import patch, MagicMock
-    from memory_os.toolkit.embedding_provider import EmbeddingProvider
+    from memory_os.modules.embedding_provider import EmbeddingProvider
 
     provider = EmbeddingProvider()
 
@@ -1041,7 +1041,7 @@ def test_forced_semantic_search(root):
 
     searcher = MemorySearcher(config)
     with patch(
-        "memory_os.toolkit.embedding_provider.EmbeddingProvider._embed",
+        "memory_os.modules.embedding_provider.EmbeddingProvider._embed",
         return_value=[1.0, 0.0, 0.0],
     ):
         results = searcher.search_memory("Nvidia driver", semantic=True)

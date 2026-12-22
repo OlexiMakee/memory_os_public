@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.release_check import ReleaseChecker
+from memory_os.toolkit.release_check import ReleaseChecker
 
 
 def make_release_root(tmp_path: Path) -> MemoryOSConfig:
@@ -27,35 +27,35 @@ def test_release_check_includes_eval_gate(tmp_path, monkeypatch):
     config = make_release_root(tmp_path)
 
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_validate",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_validate",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "validate", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_default_security",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_default_security",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "security-default", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_context_privacy",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_context_privacy",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "context-private-leak", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_docs_hygiene",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_docs_hygiene",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "docs-hygiene", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_core_dependencies",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_core_dependencies",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "core-dependencies", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_resources",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_resources",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "resources", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_write_budget",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_write_budget",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "write-budget", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
     monkeypatch.setattr(
-        "memory_os.core.release_check.ReleaseChecker._check_telemetry",
+        "memory_os.toolkit.release_check.ReleaseChecker._check_telemetry",
         lambda self: type("Check", (), {"to_dict": lambda self: {"name": "telemetry-budget", "ok": True, "detail": "ok", "severity": "error"}, "ok": True, "severity": "error"})(),
     )
 
@@ -69,7 +69,7 @@ def test_release_check_includes_eval_gate(tmp_path, monkeypatch):
             assert suite == "retrieval-relevance"
             return eval_result
 
-    monkeypatch.setattr("memory_os.core.release_check.EvalRunner", FakeEvalRunner, raising=False)
+    monkeypatch.setattr("memory_os.toolkit.release_check.EvalRunner", FakeEvalRunner, raising=False)
 
     result = ReleaseChecker(config).run(target="private")
 
@@ -81,14 +81,14 @@ def test_release_check_includes_eval_gate(tmp_path, monkeypatch):
 def test_release_check_fails_when_eval_gate_fails(tmp_path, monkeypatch):
     config = make_release_root(tmp_path)
 
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_validate", lambda self: _ok_check("validate"))
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_default_security", lambda self: _ok_check("security-default"))
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_context_privacy", lambda self: _ok_check("context-private-leak"))
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_docs_hygiene", lambda self: _ok_check("docs-hygiene"))
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_core_dependencies", lambda self: _ok_check("core-dependencies"))
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_resources", lambda self: _ok_check("resources"))
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_write_budget", lambda self: _ok_check("write-budget"))
-    monkeypatch.setattr("memory_os.core.release_check.ReleaseChecker._check_telemetry", lambda self: _ok_check("telemetry-budget"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_validate", lambda self: _ok_check("validate"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_default_security", lambda self: _ok_check("security-default"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_context_privacy", lambda self: _ok_check("context-private-leak"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_docs_hygiene", lambda self: _ok_check("docs-hygiene"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_core_dependencies", lambda self: _ok_check("core-dependencies"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_resources", lambda self: _ok_check("resources"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_write_budget", lambda self: _ok_check("write-budget"))
+    monkeypatch.setattr("memory_os.toolkit.release_check.ReleaseChecker._check_telemetry", lambda self: _ok_check("telemetry-budget"))
 
     class FakeEvalRunner:
         def __init__(self, config):
@@ -97,7 +97,7 @@ def test_release_check_fails_when_eval_gate_fails(tmp_path, monkeypatch):
         def run(self, suite):
             return {"ok": False, "pass_rate": 0.5, "pass_threshold": 1.0}
 
-    monkeypatch.setattr("memory_os.core.release_check.EvalRunner", FakeEvalRunner, raising=False)
+    monkeypatch.setattr("memory_os.toolkit.release_check.EvalRunner", FakeEvalRunner, raising=False)
 
     result = ReleaseChecker(config).run(target="private")
 

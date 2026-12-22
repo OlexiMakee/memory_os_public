@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.evidence import EvidenceStore
+from memory_os.toolkit.evidence import EvidenceStore
 
 MAX_FILES_WARNING = 20
 RUNTIME_ARTIFACT_MARKERS = (

@@ -53,6 +53,27 @@ def _is_test_file(rel_path: str) -> bool:
     )
 
 
+def _name_of(node: ast.expr) -> str:
+    if isinstance(node, ast.Subscript):
+        node = node.value
+    return node.attr if isinstance(node, ast.Attribute) else getattr(node, "id", "")
+
+
+def _interface_methods(tree: ast.AST) -> set[ast.AST]:
+    """Methods that are empty by design: declared in a Protocol or marked abstract."""
+    methods: set[ast.AST] = set()
+    for cls in ast.walk(tree):
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        is_protocol = any(_name_of(base) == "Protocol" for base in cls.bases)
+        for item in cls.body:
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+                is_protocol or any(_name_of(d) == "abstractmethod" for d in item.decorator_list)
+            ):
+                methods.add(item)
+    return methods
+
+
 def _is_noop_body(body: Sequence[ast.stmt]) -> bool:
     stmts = list(body)
     if stmts and isinstance(stmts[0], ast.Expr) and isinstance(stmts[0].value, ast.Constant) and isinstance(stmts[0].value.value, str):
@@ -100,6 +121,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
         return findings
 
     is_test = _is_test_file(rel_path)
+    interface_methods = _interface_methods(tree)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.ExceptHandler):
@@ -140,7 +162,7 @@ def audit_python_source(source: str, rel_path: str) -> list[SkepticFinding]:
                         )
                     )
             elif not is_test and not node.name.startswith("_"):
-                if _is_noop_body(node.body):
+                if _is_noop_body(node.body) and node not in interface_methods:
                     findings.append(
                         SkepticFinding(
                             rule="stub-body",

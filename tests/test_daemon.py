@@ -7,7 +7,7 @@ import urllib.request
 import pytest
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.daemon import MemoryDaemon
+from memory_os.toolkit.daemon import MemoryDaemon
 from memory_os.toolkit.daemon_hygiene import DaemonHygiene
 from memory_os.toolkit.task_kernel import TaskKernel
 

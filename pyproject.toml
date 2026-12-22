@@ -67,7 +67,8 @@ build-backend = "setuptools.build_meta"
 [tool.ruff.lint]
 # No target-version on purpose: ruff derives it from requires-python, so raising the
 # floor is enough for pyupgrade (UP) rules to flag syntax the new floor makes obsolete.
-select = ["UP"]
+# F821 (undefined name) finds NameErrors in code paths no test reaches.
+select = ["UP", "F821"]
 # str(StrEnum member) returns the value, str((str, Enum) member) the qualified name:
 # switching NodeType/EdgeType would change serialized output.
 ignore = ["UP042"]

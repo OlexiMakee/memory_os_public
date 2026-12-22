@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from memory_os.core.config import MemoryOSConfig
-from memory_os.core.evidence import EvidenceStore
+from memory_os.toolkit.evidence import EvidenceStore
 from memory_os.core.security_scan import SecurityScanner
 from memory_os.toolkit.ci_gate import CIGateOptions, CIGateRunner
 from memory_os.toolkit.skeptic_audit import run_skeptic_audit

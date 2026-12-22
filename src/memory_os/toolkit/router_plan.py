@@ -197,7 +197,7 @@ class RouterPlan:
         # Check budget
         budget_exhausted = False
         try:
-            from memory_os.core.routing_policy import RoutingPolicy
+            from memory_os.toolkit.routing_policy import RoutingPolicy
             from memory_os.core.config import MemoryOSConfig
             cfg_path = self.root / "memory_os.config.json"
             if cfg_path.exists():

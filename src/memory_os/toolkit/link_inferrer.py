@@ -20,13 +20,14 @@ from __future__ import annotations
 import json
 import math
 import uuid
-from memory_os.toolkit.agent_registry import KNOWN_AGENTS
+from memory_os.core.agents import KNOWN_AGENTS
 import re
 import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from functools import lru_cache, cache
+from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.logger import get_logger
@@ -537,7 +538,7 @@ def infer_embeddings(
     Returns [] if Ollama is unavailable or not yet configured.
     """
     try:
-        from memory_os.toolkit.embedding_provider import EmbeddingProvider
+        from memory_os.modules.embedding_provider import EmbeddingProvider
         from memory_os.core.resource_guard import ResourceGuard
         guard    = ResourceGuard(config=config)
         provider = EmbeddingProvider(config=config, guard=guard)

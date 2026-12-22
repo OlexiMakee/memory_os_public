@@ -12,9 +12,6 @@ class AgentRegistryLoadError(ValueError):
     """Raised when a requested agent registry cannot be loaded."""
 
 
-KNOWN_AGENTS = ("claude", "codex", "agy")
-
-
 def _main_repo_root() -> Path:
     return Path(__file__).resolve().parents[3]
 

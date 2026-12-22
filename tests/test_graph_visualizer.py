@@ -6,7 +6,7 @@ from memory_os.core.config import MemoryOSConfig
 from memory_os.core.models import MemoryNode, MemoryEdge
 from memory_os.core.repository import MemoryRepository
 from memory_os.core.storage import FileSystemMemoryStorage
-from memory_os.modules.graph_visualizer import GraphVisualizer
+from memory_os.toolkit.graph_visualizer import GraphVisualizer
 from memory_os.cli import build_parser
 from memory_os.cli_groups.memory_cmds import cmd_graph_map
 

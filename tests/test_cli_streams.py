@@ -105,3 +105,9 @@ def test_closed_pipe_is_silent() -> None:
         os.close(write_end)
     assert result.returncode == 141
     assert result.stderr == ""
+
+
+def test_context_build_writes_the_pack(project, tmp_path: Path) -> None:
+    code, _, _ = project("context", "build", "--task", "Fix Export")
+    assert code == 0
+    assert (tmp_path / "agent_context" / "context_packs" / "fix-export" / "pack.json").is_file()
