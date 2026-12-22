@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "updated_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "agent": "",
+  "branch": "",
+  "last_verified_commit": null,
+  "active_task": "",
+  "task_id": null,
+  "status": "in_progress",
+  "risk_level": 0,
+  "next_action": "",
+  "changed_files": [],
+  "verification": {},
+  "blockers": [],
+  "human_decisions": [],
+  "do_not_repeat": []
+}

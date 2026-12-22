@@ -36,7 +36,8 @@ subprocess = [
     "src/memory_os/toolkit/agent_health.py",
     "src/memory_os/toolkit/local_agent.py",
     "src/memory_os/toolkit/output_indexer.py",
-    "src/memory_os/toolkit/standards_check.py"
+    "src/memory_os/toolkit/standards_check.py",
+    "src/memory_os/toolkit/session_state.py"
 ]
 
 [forbidden_patterns]

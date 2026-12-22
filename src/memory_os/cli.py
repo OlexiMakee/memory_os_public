@@ -24,6 +24,7 @@ from memory_os.cli_groups.spec_cmds import (cmd_workflows, cmd_spec, cmd_contrac
 from memory_os.cli_groups.misc_cmds import (cmd_giant_scan, cmd_pipeline, cmd_export_skills, cmd_skills)
 from memory_os.cli_groups.graph_cmds import (cmd_edge, cmd_graph, cmd_warn)
 from memory_os.cli_groups.standards_cmds import cmd_standards
+from memory_os.cli_groups.session_cmds import register_session_parser
 
 
 # Load .env from the current working directory (the user's project root)
@@ -1267,6 +1268,8 @@ def build_parser() -> argparse.ArgumentParser:
     handoff_build.add_argument("--print", dest="print_output", action="store_true",
                                help="Also print the markdown to stdout.")
     handoff_build.set_defaults(func=cmd_handoff)
+
+    register_session_parser(subparsers)
 
     # ------------------------------------------------------------------ #
     # Agent Communication Toolkit                                         #
