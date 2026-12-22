@@ -22,7 +22,7 @@ class AgentWorktreeManager:
             ["git", *args],
             cwd=str(cwd or self.root),
             capture_output=True,
-            text=True,
+            encoding="utf-8", errors="replace",
             check=True,
         )
 
@@ -87,11 +87,11 @@ class AgentWorktreeManager:
 
             # 2. Generate diff patch against baseline
             logger.info(f"[worktree] generating diff patch against {baseline_commit}")
+            # Bytes end to end: text mode on Windows rewrites line endings and the patch stops matching.
             diff_proc = subprocess.run(
                 ["git", "diff", baseline_commit, "--binary"],
                 cwd=str(worktree_path),
                 capture_output=True,
-                text=True,
                 check=False,
             )
 
@@ -104,14 +104,13 @@ class AgentWorktreeManager:
                     input=patch_content,
                     cwd=str(self.root),
                     capture_output=True,
-                    text=True,
                     check=False,
                 )
                 if apply_proc.returncode == 0:
                     logger.info("[worktree] patch applied successfully")
                     success = True
                 else:
-                    logger.error(f"[worktree] failed to apply patch:\nStdout: {apply_proc.stdout}\nStderr: {apply_proc.stderr}")
+                    logger.error(f"[worktree] failed to apply patch:\nStdout: {apply_proc.stdout!r}\nStderr: {apply_proc.stderr!r}")
                     # Try fallback to git apply --reject if standard apply fails
                     logger.info("[worktree] trying fallback git apply --reject")
                     reject_proc = subprocess.run(
@@ -119,7 +118,6 @@ class AgentWorktreeManager:
                         input=patch_content,
                         cwd=str(self.root),
                         capture_output=True,
-                        text=True,
                         check=False,
                     )
                     success = (reject_proc.returncode == 0)

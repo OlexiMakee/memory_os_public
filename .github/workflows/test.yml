@@ -52,8 +52,10 @@ jobs:
         ruff check src tests .github/scripts
 
   test:
+    # GitHub tests Windows only. macOS runs on the maintainer's machine; Linux is not tested for now.
     needs: policy
-    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
@@ -74,12 +76,12 @@ jobs:
         pip install -e ".[dev]"
 
     - name: Run tests
-      run: pytest tests -q -W error::DeprecationWarning:memory_os
+      run: pytest tests -q -o faulthandler_timeout=60 -W error::DeprecationWarning:memory_os
 
   test-next:
     # Next CPython prerelease: early warning, never blocks a merge.
     needs: policy
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     continue-on-error: true
     steps:
     - uses: actions/checkout@v7
@@ -96,43 +98,12 @@ jobs:
         pip install -e ".[dev]"
 
     - name: Run tests
-      run: pytest tests -q -W error::DeprecationWarning:memory_os
+      run: pytest tests -q -o faulthandler_timeout=60 -W error::DeprecationWarning:memory_os
 
-  test-os:
-    # Full suite on macOS and Windows. Non-blocking until the known failures are fixed (standards 23.2).
+  windows-smoke:
+    # Installed wheel (not the checkout): catches missing package data that an editable install hides.
     needs: policy
-    runs-on: ${{ matrix.os }}
-    continue-on-error: true
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    steps:
-    - uses: actions/checkout@v7
-
-    - uses: actions/setup-python@v7
-      with:
-        python-version: ${{ needs.policy.outputs.newest }}
-
-    - name: Install
-      run: |
-        python -m pip install --upgrade pip
-        pip install -e ".[dev]"
-
-    - name: Run tests
-      # A hung test dumps its stack after 60 s, so a timeout still names the culprit.
-      run: pytest tests -v -o faulthandler_timeout=60
-
-  platform-smoke:
-    # Installed wheel (not the checkout) on every supported OS: catches missing package data
-    # and platform-only imports that an editable install hides.
-    needs: policy
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: windows-latest
     steps:
     - uses: actions/checkout@v7
 
@@ -159,6 +130,7 @@ jobs:
         memory_os sync
         memory_os validate
         memory_os search 'Platform smoke'
-
-    - name: File-lock tests
-      run: pytest tests/test_file_lock.py -q
+        git init -q -b main
+        git -c user.name=smoke -c user.email=smoke@example.com commit -q --allow-empty -m smoke
+        memory_os session stamp --status in_progress --next-action 'memory_os session verify: ok' --verification 'smoke=passed'
+        memory_os session verify

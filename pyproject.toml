@@ -1,6 +1,6 @@
 [project]
 name = "memory-os"
-version = "0.2.3"
+version = "0.2.4"
 description = "Git-native Memory & Deterministic Verification Control Plane for AI Coding Agents (Claude Code, Cursor, Codex)."
 readme = "README.md"
 license = "MIT"
@@ -43,7 +43,9 @@ memory_os = "memory_os.cli:main"
 memory-os = "memory_os.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "ruff>=0.16"]
+dev = ["pytest>=7.0", "ruff>=0.16", "tzdata; sys_platform == 'win32'"]
+# Named time zones on Windows, which ships no zone database.
+timezones = ["tzdata; sys_platform == 'win32'"]
 mcp = ["mcp"]
 providers-ollama = ["ollama>=0.1.0"]
 providers-openai = ["openai>=1.0.0"]

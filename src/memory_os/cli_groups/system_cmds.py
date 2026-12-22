@@ -94,9 +94,12 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     actions: list[str] = []
     if with_workflows:
         write_if_missing(root / "agent_context" / "WORKFLOWS.md", DEFAULT_WORKFLOWS, actions)
+    from memory_os.toolkit import session_state
+
+    write_if_missing(root / session_state.HANDSHAKE_REL, session_state.HANDSHAKE_TEMPLATE, actions)
     write_if_missing(
-        root / "agent_context" / "HANDSHAKE.md",
-        "# Agent Handshake\n\n## Current Session Status\n- Active Agent: none\n- Target: Initial Memory OS bootstrap.\n",
+        root / session_state.STATE_REL,
+        json.dumps(session_state.default_state(), indent=2) + "\n",
         actions,
     )
     write_if_missing(root / "agent_context" / "development_log.md", "# Development Log\n", actions)
@@ -209,7 +212,7 @@ def cmd_check_updates(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     try:
         result = subprocess.run(
             ["git", "status", "--porcelain", str(module_path)],
-            capture_output=True, text=True, check=True
+            capture_output=True, encoding="utf-8", errors="replace", check=True
         )
         has_changes = bool(result.stdout.strip())
     except (subprocess.CalledProcessError, FileNotFoundError):
@@ -256,6 +259,7 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     import subprocess
     import signal
     import time
+    from memory_os.core.process import pid_alive
     from memory_os.toolkit.daemon_client import DaemonClient
     root = Path(args.root).resolve()
     data_dir = root / "data"
@@ -267,13 +271,14 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     if args.daemon_action == "start":
         if pid_file.exists():
             try:
-                pid = int(pid_file.read_text().strip())
-                os.kill(pid, 0)
+                pid = int(pid_file.read_text(encoding="utf-8").strip())
+            except ValueError:
+                pid = 0
+            if pid_alive(pid):
                 print(f"Daemon is already running (PID {pid}).")
                 return 1
-            except (ProcessLookupError, PermissionError, ValueError):
-                print("Removing stale PID file and restarting...")
-                pid_file.unlink(missing_ok=True)
+            print("Removing stale PID file and restarting...")
+            pid_file.unlink(missing_ok=True)
             
         transcript_path = args.log_file or str(root / "agent_context" / "transcript.jsonl")
         
@@ -298,9 +303,7 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         def wait_for_exit(target_pid: int, timeout: float) -> bool:
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
-                try:
-                    os.kill(target_pid, 0)
-                except ProcessLookupError:
+                if not pid_alive(target_pid):
                     return True
                 time.sleep(0.1)
             return False
@@ -372,11 +375,10 @@ def cmd_daemon(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         pid = None
         if pid_file.exists():
             try:
-                pid = int(pid_file.read_text().strip())
-                os.kill(pid, 0)
-                is_running = True
-            except OSError:
-                pass
+                pid = int(pid_file.read_text(encoding="utf-8").strip())
+                is_running = pid_alive(pid)
+            except (OSError, ValueError) as exc:
+                print(f"Unreadable PID file {pid_file}: {exc}", file=sys.stderr)
                 
         if is_running:
             print(f"Daemon is RUNNING (PID {pid})")

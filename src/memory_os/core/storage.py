@@ -6,6 +6,9 @@ from typing import Any
 from collections.abc import Iterator
 from contextlib import contextmanager
 from memory_os.core.interfaces import IMemoryStorage
+from memory_os.core.logger import get_logger
+
+logger = get_logger(__name__)
 
 class FileSystemMemoryStorage(IMemoryStorage):
     """Concrete implementation of IMemoryStorage using the local filesystem with flock concurrency control."""
@@ -56,21 +59,55 @@ class FileSystemMemoryStorage(IMemoryStorage):
                     except json.JSONDecodeError:
                         continue
 
+    @staticmethod
+    def _unparsable_lines(filepath: Path) -> list[str]:
+        if not filepath.exists():
+            return []
+        bad = []
+        with open(filepath, encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    json.loads(line)
+                except json.JSONDecodeError:
+                    bad.append(line.rstrip("\n"))
+        return bad
+
+    @staticmethod
+    def _lacks_trailing_newline(filepath: Path) -> bool:
+        if not filepath.exists() or filepath.stat().st_size == 0:
+            return False
+        with open(filepath, "rb") as f:
+            f.seek(-1, os.SEEK_END)
+            return f.read(1) != b"\n"
+
     def save_jsonl(self, filepath: Path, items: list[dict[str, Any]]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
+            unparsable = self._unparsable_lines(filepath)
+            if unparsable:
+                logger.warning(
+                    f"{filepath}: kept {len(unparsable)} unparsable line(s) at end of file; "
+                    "run 'memory_os validate' and repair them"
+                )
             # Temp file + rename so a killed writer never leaves a truncated canonical file.
             tmp_path = filepath.with_name(f".{filepath.name}.{os.getpid()}.tmp")
             with open(tmp_path, "w", encoding="utf-8") as f:
                 for item in items:
                     f.write(json.dumps(item) + "\n")
+                # Readers skip these lines, so callers rewrite the file without knowing they exist.
+                # Kept in place, they stay recoverable and `validate` keeps reporting them.
+                f.writelines(line + "\n" for line in unparsable)
             os.replace(tmp_path, filepath)
 
     def append_jsonl(self, filepath: Path, item: dict[str, Any]) -> None:
         with self._locked(filepath, "ex"):
             filepath.parent.mkdir(parents=True, exist_ok=True)
+            # A writer killed mid-append leaves no trailing newline; without one the new row would merge into it.
+            separator = "\n" if self._lacks_trailing_newline(filepath) else ""
             with open(filepath, "a", encoding="utf-8") as f:
-                f.write(json.dumps(item) + "\n")
+                f.write(separator + json.dumps(item) + "\n")
 
     def load_json(self, filepath: Path) -> dict[str, Any]:
         with self._locked(filepath, "sh"):

@@ -265,7 +265,7 @@ def catalog_resources(skill_dir: Path) -> dict[str, list[str]]:
         if not directory.exists():
             continue
         files = [
-            str(path.relative_to(directory))
+            path.relative_to(directory).as_posix()
             for path in sorted(directory.rglob("*"))
             if path.is_file()
         ]
@@ -351,7 +351,7 @@ def sync_skills(
         target_base = target_for_agent(root, agent)
         for skill in skills:
             destination = target_base / skill.name
-            dest_rel = str(destination.relative_to(root))
+            dest_rel = destination.relative_to(root).as_posix()
             h = _hash_skill_dir(skill.path)
             
             action = {
@@ -370,7 +370,7 @@ def sync_skills(
             shutil.copytree(skill.path, destination, ignore=_ignore_copy)
             
             # Update local skill manifest record
-            source_rel = str(skill.path.relative_to(root))
+            source_rel = skill.path.relative_to(root).as_posix()
             skill_info = skills_dict.setdefault(skill.name, {
                 "source": source_rel,
                 "hash": h,
@@ -452,7 +452,7 @@ def write_skills_lock(root: Path, skills_dir: str = "skills") -> dict[str, Any]:
 
     skills_dict = {}
     for skill in skills:
-        source_rel = str(skill.path.relative_to(root))
+        source_rel = skill.path.relative_to(root).as_posix()
         h = _hash_skill_dir(skill.path)
         
         # Preserve synced_agent_dirs from existing lock
@@ -508,21 +508,21 @@ def refresh_skill(root: Path, skill_name: str, skills_dir: str = "skills") -> di
                 cwd=temp_dir,
                 capture_output=True,
                 check=True,
-                text=True
+                encoding="utf-8", errors="replace"
             )
             subprocess.run(
                 ["git", "checkout", ref],
                 cwd=temp_dir,
                 capture_output=True,
                 check=True,
-                text=True
+                encoding="utf-8", errors="replace"
             )
             res_sha = subprocess.run(
                 ["git", "rev-parse", "HEAD"],
                 cwd=temp_dir,
                 capture_output=True,
                 check=True,
-                text=True
+                encoding="utf-8", errors="replace"
             )
             resolved_sha = res_sha.stdout.strip()
         except subprocess.CalledProcessError as exc:

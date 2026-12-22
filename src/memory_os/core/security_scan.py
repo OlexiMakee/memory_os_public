@@ -94,7 +94,7 @@ class SecurityScanner:
 
         for file_path in files_to_scan:
             try:
-                rel_path = str(file_path.relative_to(self.config.root_dir))
+                rel_path = file_path.relative_to(self.config.root_dir).as_posix()
             except ValueError:
                 rel_path = str(file_path)
 
