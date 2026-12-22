@@ -23,6 +23,7 @@ from memory_os.cli_groups.llm_cmds import (cmd_idea, cmd_eval, cmd_route, cmd_bu
 from memory_os.cli_groups.spec_cmds import (cmd_workflows, cmd_spec, cmd_contract, cmd_context, cmd_evidence, cmd_security_scan, cmd_review_pack, cmd_codebase, cmd_triage, cmd_review, cmd_approve)
 from memory_os.cli_groups.misc_cmds import (cmd_giant_scan, cmd_pipeline, cmd_export_skills, cmd_skills)
 from memory_os.cli_groups.graph_cmds import (cmd_edge, cmd_graph, cmd_warn)
+from memory_os.cli_groups.standards_cmds import cmd_standards
 from memory_os.cli_groups.session_cmds import register_session_parser
 
 
@@ -362,6 +363,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     validate_parser = subparsers.add_parser("validate", help="Validate task capsules and lifecycle JSONL.")
     validate_parser.set_defaults(func=cmd_validate)
+
+    standards_parser = subparsers.add_parser(
+        "standards",
+        help="Engineering standards baseline: list, show, install into project, report drift.",
+    )
+    standards_sub = standards_parser.add_subparsers(dest="standards_action", required=True)
+    standards_list = standards_sub.add_parser("list", help="List checklist sections.")
+    standards_show = standards_sub.add_parser("show", help="Print checklist sections with item ids.")
+    standards_show.add_argument("--section", type=int, action="append", help="Section number (repeatable). Default: all.")
+    standards_install = standards_sub.add_parser(
+        "install",
+        help="Install or upgrade the checklist copy, agent-file blocks, and policy nodes. Idempotent.",
+    )
+    standards_install.add_argument("--force", action="store_true", help="Overwrite a hand-edited checklist copy.")
+    standards_install.add_argument("--dry-run", action="store_true", help="Print planned writes only.")
+    standards_status = standards_sub.add_parser("status", help="Report drift. Exit 1 when install is needed.")
+    for sub in (standards_list, standards_show, standards_status):
+        sub.add_argument("--format", choices=("text", "json"), default="text")
+    standards_parser.set_defaults(func=cmd_standards)
 
     snapshot_parser = subparsers.add_parser("snapshot", help="Build compact memory snapshot for this repo.")
     snapshot_parser.add_argument("--write", action="store_true", help="Write agent_context/memory_snapshot.json")

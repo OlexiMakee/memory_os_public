@@ -123,7 +123,7 @@ You have access to the following repo-local skill packs under `skills/`:
 - **requesting-code-review**: Pre-commit verification checklist: security scan, quality gates, and self-review.
 - **simplify-code**: Review and simplify recent code changes for reuse, quality, and efficiency.
 - **skill-pack-maintainer**: Maintain Memory OS skill packs under skills/.
-- **solid-unix-portability-audit**: Audit Memory OS changes for SOLID boundaries, Unix-style CLI contracts, deterministic automation, and Linux/macOS portability before implementation or review.
+- **solid-unix-portability-audit**: Audit Memory OS changes for SOLID boundaries, Unix-style CLI contracts, deterministic automation, and macOS/Windows/Linux portability before implementation or review.
 - **swarm-runtime-hygiene**: Diagnose and harden Memory OS swarm runtime, agent-manager, daemon housekeeping, Telegram relay, zellij/tmux/herdr backends, quota state, and stuck task cleanup.
 - **systematic-debugging**: 4-phase root cause debugging. Understand bugs before fixing.
 

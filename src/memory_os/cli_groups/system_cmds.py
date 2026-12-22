@@ -136,6 +136,10 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     else:
         MemoryOS(root_config)
         actions.append(f"created {root_config.db_path}")
+    from memory_os.toolkit.standards_installer import StandardsInstaller
+    # init never touches agent instruction files; integrate does.
+    standards_ok, standards_actions = StandardsInstaller(root_config).install(agent_files=False)
+    actions.extend(standards_actions)
     append_if_absent(
         root / ".gitignore",
         "# Memory OS runtime state",
@@ -151,12 +155,16 @@ def cmd_init(args: argparse.Namespace, config: MemoryOSConfig) -> int:
         actions,
     )
     print("\n".join(actions))
-    return 0
+    return 0 if standards_ok else 1
 
 def cmd_integrate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     root = Path(args.root).resolve()
     actions: list[str] = []
     append_if_absent(root / "AGENTS.md", "## Memory OS Integration", DEFAULT_AGENTS_BLOCK, actions)
+    from memory_os.toolkit.standards_installer import StandardsInstaller
+    root_config = MemoryOSConfig(config_path=str(root / "memory_os.config.json"))
+    standards_ok, standards_actions = StandardsInstaller(root_config).install()
+    actions.extend(standards_actions)
     if getattr(args, "install_git_hooks", False):
         from memory_os.toolkit.git_hooks import install_git_hooks
 
@@ -166,7 +174,7 @@ def cmd_integrate(args: argparse.Namespace, config: MemoryOSConfig) -> int:
             print("\n".join(actions))
             return 1
     print("\n".join(actions))
-    return 0
+    return 0 if standards_ok else 1
 
 def cmd_audit(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     report = audit(Path(args.root).resolve())
