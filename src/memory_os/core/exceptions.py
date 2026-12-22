@@ -3,8 +3,11 @@ class MemoryOSError(Exception):
     pass
 
 class ConfigNotFoundError(MemoryOSError):
-    """Raised when the Memory OS config file cannot be found or is invalid."""
+    """Raised when the Memory OS config file cannot be found."""
     pass
+
+class ConfigInvalidError(MemoryOSError):
+    """Raised when the config file exists but cannot be read or parsed."""
 
 class StorageError(MemoryOSError):
     """Raised when there is an issue reading from or writing to storage."""

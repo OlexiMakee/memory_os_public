@@ -1,9 +1,13 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from memory_os import MemoryOSConfig
+from memory_os.core.disk_guard import DiskGuard
+from memory_os.core.exceptions import ConfigInvalidError
 from memory_os.core.repository import MemoryRepository
 from memory_os.core.storage import FileSystemMemoryStorage
 from memory_os.modules.validator import MemoryValidator
@@ -59,3 +63,27 @@ def test_clean_file_format_is_unchanged(tmp_path: Path) -> None:
     storage.append_jsonl(path, {"n": 2})
     storage.save_jsonl(path, storage.load_jsonl(path))
     assert path.read_text(encoding="utf-8") == '{"n": 1}\n{"n": 2}\n'
+
+
+def test_compact_keeps_unparsable_patch_line(repo: MemoryRepository) -> None:
+    patches = repo.config.memory_dir / "patches.jsonl"
+    superseded, current = ('{"id": "p1", "status": "pending"}', '{"id": "p1", "status": "applied"}')
+    patches.write_text("\n".join([superseded, BROKEN, current]) + "\n", encoding="utf-8")
+    result = DiskGuard(repo.config).compact_patches()
+    assert result["archived_records"] == 1 and result["unparsable_lines_kept"] == 1
+    assert patches.read_text(encoding="utf-8").splitlines() == [BROKEN, current]
+
+
+@pytest.mark.parametrize("content", ["{bad", "[]", ""])
+def test_invalid_config_is_an_error_not_defaults(tmp_path: Path, content: str) -> None:
+    path = tmp_path / "memory_os.config.json"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ConfigInvalidError):
+        MemoryOSConfig(str(path))
+
+    result = subprocess.run(
+        [sys.executable, "-m", "memory_os", "--root", str(tmp_path), "validate"],
+        capture_output=True, encoding="utf-8",
+    )
+    assert result.returncode == 2
+    assert "memory_os.config.json" in result.stderr and "Traceback" not in result.stderr

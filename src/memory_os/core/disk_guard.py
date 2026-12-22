@@ -55,13 +55,16 @@ class _CompactSinks:
         self._handles: dict[str, Any] = {}
 
     def write(self, name: str, record: dict[str, Any]) -> None:
+        self.write_line(name, json.dumps(record, ensure_ascii=False))
+
+    def write_line(self, name: str, line: str) -> None:
         if self._dry_run:
             return
         handle = self._handles.get(name)
         if handle is None:
             handle = open(self._paths[name], "w", encoding="utf-8")
             self._handles[name] = handle
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        handle.write(line + "\n")
 
     def close(self) -> None:
         for handle in self._handles.values():
@@ -310,7 +313,7 @@ class DiskGuard:
             rollback_relpath = rollback_archive_path.relative_to(self.config.root_dir).as_posix()
             tmp_path = patches_path.with_name(patches_path.name + ".compact.tmp")
 
-            counts = {"before": 0, "kept": 0, "archived": 0, "rollback": 0}
+            counts = {"before": 0, "kept": 0, "archived": 0, "rollback": 0, "unparsable": 0}
             if not dry_run:
                 archive_dir.mkdir(parents=True, exist_ok=True)
             sinks = _CompactSinks(dry_run, tmp_path, archive_path, rollback_archive_path)
@@ -322,6 +325,8 @@ class DiskGuard:
                         try:
                             record = json.loads(line)
                         except json.JSONDecodeError:
+                            sinks.write_line("kept", line.rstrip("\n"))
+                            counts["unparsable"] += 1
                             continue
                         counts["before"] += 1
                         patch_id = str(record.get("id", "")).strip()
@@ -351,6 +356,7 @@ class DiskGuard:
                 "kept_records": counts["kept"],
                 "archived_records": counts["archived"],
                 "rollback_archived_records": counts["rollback"],
+                "unparsable_lines_kept": counts["unparsable"],
             }
             if dry_run or (not counts["archived"] and not counts["rollback"]):
                 sinks.discard()

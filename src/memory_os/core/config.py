@@ -5,6 +5,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from memory_os.core.exceptions import ConfigInvalidError
 from memory_os.core.interfaces import IMemoryOSConfig
 from memory_os.core.logger import get_logger
 from memory_os.core.safe_id import confine_to_root, validate_safe_id
@@ -49,11 +50,14 @@ class MemoryOSConfig(IMemoryOSConfig):
                     "max_daily_tokens": 50000
                 }
             }
+        # Defaults here would silently point memory_dir, db_path and policies somewhere else.
         try:
-            with open(self.config_path, encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
+            data = json.loads(self.config_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ConfigInvalidError(f"cannot read config {self.config_path}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ConfigInvalidError(f"config {self.config_path} must be a JSON object")
+        return data
 
     @property
     def profile(self) -> str:
