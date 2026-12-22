@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
+from memory_os.core.process import pid_alive
 
 
 class DoctorService:
@@ -59,7 +60,7 @@ class DoctorService:
             "config": {
                 "exists": config_file.exists(),
                 "path": str(config_file),
-                "relative_path": str(config_file.relative_to(self.root)),
+                "relative_path": config_file.relative_to(self.root).as_posix(),
             },
             "directories": directories,
             "files": files,
@@ -85,7 +86,7 @@ class DoctorService:
         report: dict[str, Any] = {
             "exists": path.exists(),
             "path": str(path),
-            "relative_path": str(path.relative_to(self.root)),
+            "relative_path": path.relative_to(self.root).as_posix(),
             "active_nodes": None,
             "telemetry_records": None,
             "telemetry": {},
@@ -140,12 +141,8 @@ class DoctorService:
         if not pid_file.exists():
             return {"state": "stopped", "pid": None, "error": ""}
         try:
-            pid = int(pid_file.read_text().strip())
-            try:
-                os.kill(pid, 0)
-                return {"state": "running", "pid": pid, "error": ""}
-            except OSError:
-                return {"state": "dead", "pid": pid, "error": ""}
+            pid = int(pid_file.read_text(encoding="utf-8").strip())
+            return {"state": "running" if pid_alive(pid) else "dead", "pid": pid, "error": ""}
         except Exception as exc:
             return {"state": "error", "pid": None, "error": str(exc)}
 

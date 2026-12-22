@@ -1,13 +1,17 @@
 import hashlib
 import json
 import os
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 from memory_os.core.interfaces import IMemoryOSConfig
+from memory_os.core.logger import get_logger
 from memory_os.core.safe_id import confine_to_root, validate_safe_id
 from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 from datetime import UTC
+
+logger = get_logger(__name__)
 
 class MemoryOSConfig(IMemoryOSConfig):
     """Manages the configuration and paths for Memory OS."""
@@ -155,7 +159,7 @@ class MemoryOSConfig(IMemoryOSConfig):
         roots: list[Path] = [self.root_dir]
         env_roots = os.environ.get("MEMORY_OS_ROOTS")
         if env_roots:
-            for p in env_roots.split(":"):
+            for p in env_roots.split(os.pathsep):
                 p_str = p.strip()
                 if p_str:
                     p_path = Path(p_str).resolve()
@@ -186,6 +190,14 @@ class MemoryOSConfig(IMemoryOSConfig):
         return res
 
 
+@cache
+def _warn_unknown_timezone(tz_name: str) -> None:
+    logger.warning(
+        f"time zone '{tz_name}' not found, using system time; "
+        "Windows has no zone database: pip install tzdata"
+    )
+
+
 def user_timezone(config: Any | None = None):
     from datetime import datetime
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -203,7 +215,7 @@ def user_timezone(config: Any | None = None):
         try:
             return ZoneInfo(tz_name)
         except ZoneInfoNotFoundError:
-            pass
+            _warn_unknown_timezone(tz_name)
     return datetime.now().astimezone().tzinfo or UTC
 
 

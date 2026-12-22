@@ -1,7 +1,8 @@
 import json
+import os
 from pathlib import Path
 from memory_os.core.logger import get_logger
-from memory_os.core.safe_id import validate_safe_node_id
+from memory_os.core.safe_id import portable_file_name, validate_safe_node_id
 
 logger = get_logger(__name__)
 
@@ -50,16 +51,27 @@ class PolyglotExporter:
             logger.error(f"Refusing to export node with unsafe id {node_id!r}: {exc}")
             return
 
+        self._remove_pre_portable_exports(node_id)
         self._export_to_cursor(node_id, summary, globs)
         self._export_to_antigravity(node_id, summary, evidence)
         self._export_to_claude(node_id, node_type, summary, evidence)
+
+    def _remove_pre_portable_exports(self, node_id: str) -> None:
+        """Exports used to keep ':' in names; the leftover would load as a second copy of the same rule."""
+        if portable_file_name(node_id) == node_id or os.name == "nt":
+            return
+        for old in (
+            self.root_dir / ".cursor" / "rules" / f"{node_id}.mdc",
+            self.root_dir / ".claude" / "skills" / f"{node_id}.md",
+        ):
+            old.unlink(missing_ok=True)
 
     def _export_to_cursor(self, node_id: str, summary: str, globs: list[str] | None):
         """Export to .cursor/rules/*.mdc format."""
         try:
             cursor_dir = self.root_dir / ".cursor" / "rules"
             cursor_dir.mkdir(parents=True, exist_ok=True)
-            cursor_path = cursor_dir / f"{node_id}.mdc"
+            cursor_path = cursor_dir / f"{portable_file_name(node_id)}.mdc"
             
             always_apply = "true" if not globs else "false"
             globs_str = ", ".join(globs) if globs else ""
@@ -85,13 +97,13 @@ class PolyglotExporter:
     def _export_to_antigravity(self, node_id: str, summary: str, evidence: list[str]):
         """Export to agent_context/knowledge/ format for Antigravity."""
         try:
-            ki_dir = self.root_dir / "agent_context" / "knowledge" / node_id
+            ki_dir = self.root_dir / "agent_context" / "knowledge" / portable_file_name(node_id)
             ki_dir.mkdir(parents=True, exist_ok=True)
             artifacts_dir = ki_dir / "artifacts"
             artifacts_dir.mkdir(parents=True, exist_ok=True)
             
             meta_path = ki_dir / "metadata.json"
-            artifact_path = artifacts_dir / f"{node_id}_details.md"
+            artifact_path = artifacts_dir / f"{portable_file_name(node_id)}_details.md"
             
             # Write artifact
             artifact_lines = [
@@ -126,7 +138,7 @@ class PolyglotExporter:
         try:
             claude_dir = self.root_dir / ".claude" / "skills"
             claude_dir.mkdir(parents=True, exist_ok=True)
-            claude_path = claude_dir / f"{node_id}.md"
+            claude_path = claude_dir / f"{portable_file_name(node_id)}.md"
             
             lines = [
                 "---",

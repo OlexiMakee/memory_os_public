@@ -266,7 +266,7 @@ def run_write_memory(summary: str, node_type: str = "fact") -> str:
     log_event("tool_write_memory_start", {"summary": summary, "type": node_type})
     try:
         cmd = [sys.executable, "-m", "memory_os", "memory", "write", "--type", node_type, summary]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        res = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
         if res.returncode == 0:
             out = res.stdout.strip() or "Successfully wrote memory."
             log_event("tool_write_memory_end", {"summary": summary, "type": node_type, "result": out})
@@ -327,7 +327,7 @@ def run_execute_command(cmd: str) -> str:
 
         print(f"\n[Local Executing] {cmd}")
         res_proc = subprocess.run(
-            parts, shell=False, cwd=str(_root_dir()), capture_output=True, text=True, timeout=30
+            parts, shell=False, cwd=str(_root_dir()), capture_output=True, encoding="utf-8", errors="replace", timeout=30
         )
         out = []
         if res_proc.stdout:
@@ -361,7 +361,7 @@ def run_send_swarm_message(recipient: str, kind: str, task_id: str, message: str
             recipient,
             message
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        res = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
         if res.returncode == 0:
             out = "Successfully sent swarm message."
             log_event("tool_send_swarm_message_end", {"recipient": recipient, "result": out})

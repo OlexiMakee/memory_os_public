@@ -373,8 +373,7 @@ def handle_exec_indexed_cli(args: argparse.Namespace, config: Any) -> int:
                 raw_cmd,
                 shell=False,
                 capture_output=True,
-                text=True,
-                errors="replace",
+                encoding="utf-8", errors="replace",
                 timeout=timeout_val if timeout_val > 0 else None,
             )
             output = _combine_streams(proc.stdout, proc.stderr)

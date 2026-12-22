@@ -307,7 +307,7 @@ class DiskGuard:
             stamp = int(time.time())
             archive_path = archive_dir / f"patches-{stamp}.jsonl"
             rollback_archive_path = archive_dir / f"patch-rollbacks-{stamp}.jsonl"
-            rollback_relpath = str(rollback_archive_path.relative_to(self.config.root_dir))
+            rollback_relpath = rollback_archive_path.relative_to(self.config.root_dir).as_posix()
             tmp_path = patches_path.with_name(patches_path.name + ".compact.tmp")
 
             counts = {"before": 0, "kept": 0, "archived": 0, "rollback": 0}

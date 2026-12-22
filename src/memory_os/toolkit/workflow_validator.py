@@ -69,7 +69,7 @@ def load_specs(root: Path = ROOT) -> tuple[list[dict[str, Any]], list[str]]:
         except Exception as exc:
             errors.append(f"{path.relative_to(root)}: parse failed: {exc}")
             continue
-        data["_path"] = str(path.relative_to(root))
+        data["_path"] = path.relative_to(root).as_posix()
         specs.append(data)
     if not specs:
         errors.append("workflows/: no .toml workflow specs found")

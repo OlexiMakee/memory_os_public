@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 from memory_os.toolkit.agent_registry import KNOWN_AGENTS
 import shutil
 import sys
@@ -1373,6 +1374,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    # Piped stdout on Windows defaults to a legacy code page and fails on non-Latin text.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     if len(sys.argv) == 1:
         parser = build_parser()
         parser.print_help()

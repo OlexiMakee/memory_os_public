@@ -135,7 +135,7 @@ class AgentHealthProbe:
             else:
                 probe_cmd = [binary, "--version"]
                 try:
-                    proc = subprocess.run(probe_cmd, capture_output=True, text=True, timeout=2.5)
+                    proc = subprocess.run(probe_cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=2.5)
                     output = (proc.stdout + "\n" + proc.stderr).lower()
                     if any(kw in output for kw in _RATE_LIMIT_KEYWORDS):
                         result = {"status": "rate_limited", "detail": "Rate limit / quota error detected in probe output", "ts": now}

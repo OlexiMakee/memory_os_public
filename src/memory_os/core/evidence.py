@@ -92,7 +92,7 @@ class EvidenceStore:
                 ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
                 cwd=str(self.config.root_dir),
                 capture_output=True,
-                text=True,
+                encoding="utf-8", errors="replace",
                 timeout=10,
             )
         except (OSError, subprocess.SubprocessError):
@@ -124,7 +124,7 @@ class EvidenceStore:
                 list(command),
                 cwd=str(self.config.root_dir),
                 capture_output=True,
-                text=True,
+                encoding="utf-8", errors="replace",
                 timeout=600,
             )
             exit_code = result.returncode

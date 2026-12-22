@@ -198,11 +198,11 @@ class SpecPaths:
     def to_dict(self, base: Path) -> dict[str, str]:
         return {
             "feature_id": self.feature_id,
-            "root": str(self.root.relative_to(base)),
-            "spec": str(self.spec.relative_to(base)),
-            "plan": str(self.plan.relative_to(base)),
-            "tasks": str(self.tasks.relative_to(base)),
-            "checklist": str(self.checklist.relative_to(base)),
+            "root": self.root.relative_to(base).as_posix(),
+            "spec": self.spec.relative_to(base).as_posix(),
+            "plan": self.plan.relative_to(base).as_posix(),
+            "tasks": self.tasks.relative_to(base).as_posix(),
+            "checklist": self.checklist.relative_to(base).as_posix(),
         }
 
 
@@ -252,7 +252,7 @@ class SpecManager:
             return []
         items = []
         for path in sorted(p for p in self.specs_dir.iterdir() if p.is_dir()):
-            items.append({"feature_id": path.name, "path": str(path.relative_to(self.root))})
+            items.append({"feature_id": path.name, "path": path.relative_to(self.root).as_posix()})
         return items
 
     def analyze(self, feature: str | None = None) -> dict[str, Any]:
@@ -272,7 +272,7 @@ class SpecManager:
             "tasks": paths.tasks,
             "checklist": paths.checklist,
         }.items():
-            files[name] = str(path.relative_to(self.root))
+            files[name] = path.relative_to(self.root).as_posix()
             if not path.exists():
                 errors.append(f"{files[name]} is missing")
 
@@ -383,7 +383,7 @@ class SpecManager:
             "acceptance_criteria": self._section_bullets(spec_text, "#### Acceptance Scenarios"),
             "required_verification": self._section_body(plan_text, "## Verification Plan"),
             "required_context_sources": [
-                str(p.relative_to(self.root))
+                p.relative_to(self.root).as_posix()
                 for p in (paths.spec, paths.plan, paths.tasks, paths.checklist, self.constitution_path)
                 if p.exists()
             ],
@@ -406,8 +406,8 @@ class SpecManager:
         if force or not md_path.exists():
             md_path.write_text(contract_to_markdown(contract), encoding="utf-8")
 
-        contract["contract_json"] = str(json_path.relative_to(self.root))
-        contract["contract_md"] = str(md_path.relative_to(self.root))
+        contract["contract_json"] = json_path.relative_to(self.root).as_posix()
+        contract["contract_md"] = md_path.relative_to(self.root).as_posix()
         return contract
 
     @staticmethod
