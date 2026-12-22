@@ -38,6 +38,7 @@ if _env_file.exists():
 
 from memory_os import MemoryOSConfig
 from memory_os.core.exceptions import ConfigInvalidError, SchemaVersionError
+from memory_os.core.run_context import current_run_id
 
 
 class _CleanHelpFormatter(argparse.HelpFormatter):
@@ -105,6 +106,11 @@ def main() -> int:
         # Default to current working directory if no root or config given
         config_path = str(Path.cwd() / "memory_os.config.json")
         
+    try:
+        current_run_id()
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     try:
         config = MemoryOSConfig(config_path, space=args.space)
     except ConfigInvalidError as exc:

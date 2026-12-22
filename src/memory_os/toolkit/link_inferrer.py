@@ -25,6 +25,7 @@ from pathlib import Path
 from memory_os.core.config import MemoryOSConfig
 from memory_os.core.logger import get_logger
 from memory_os.core.models import MemoryEdge
+from memory_os.core.telemetry import create_llm_service
 from memory_os.toolkit.link_llm import (
     infer_llm,
     refine_edge_types_lm,
@@ -59,6 +60,7 @@ class LinkInferrer:
         from memory_os.core.repository import MemoryRepository
         from memory_os.core.storage import FileSystemMemoryStorage
         self.repository = MemoryRepository(FileSystemMemoryStorage(), config)
+        self.llm = create_llm_service(config)
 
     def _load_nodes(self) -> list[dict]:
         nodes = []
@@ -210,7 +212,7 @@ class LinkInferrer:
                 if unlinked and provider:
                     print(f"  Stage 3 LLM: {len(unlinked)} unlinked nodes...")
                     llm_edges = infer_llm(
-                        unlinked, existing_pairs,
+                        unlinked, existing_pairs, self.llm,
                         provider=provider, model=model, batch_size=batch_size,
                     )
                     print(f"  LLM:        {len(llm_edges):4d} candidates")
@@ -228,7 +230,7 @@ class LinkInferrer:
         elif method == "llm":
             print(f"Running LLM inference on all {len(nodes)} nodes...")
             llm_edges = infer_llm(
-                nodes, existing_pairs,
+                nodes, existing_pairs, self.llm,
                 provider=provider, model=model, batch_size=batch_size,
             )
             print(f"  → {len(llm_edges)} candidate edges")
@@ -257,7 +259,7 @@ class LinkInferrer:
                 llm_nodes = [n for n in llm_nodes if n["id"] in focus_ids]
             print(f"Running LLM inference on {len(llm_nodes)} under-connected nodes...")
             llm_edges = infer_llm(
-                llm_nodes, existing_pairs,
+                llm_nodes, existing_pairs, self.llm,
                 provider=provider, model=model, batch_size=batch_size,
             )
             print(f"  → {len(llm_edges)} candidate edges from LLM")

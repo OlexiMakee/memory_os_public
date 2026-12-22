@@ -45,10 +45,10 @@ class RouteOptimizer:
         
         # If cost caps are set, filter by cost
         if max_cost_cap > 0:
-            candidates = [c for c in candidates if c["avg_cost"] <= max_cost_cap]
+            candidates = [c for c in candidates if c["avg_cost"] is not None and c["avg_cost"] <= max_cost_cap]
 
         if not candidates:
             # Fallback to absolute lowest error candidate if all exceed thresholds
-            candidates = sorted(stats, key=lambda x: (x["error_rate"], x["avg_cost"], x["avg_latency_ms"]))
+            candidates = sorted(stats, key=lambda x: (x["error_rate"], x["avg_cost"] is None, x["avg_cost"] or 0.0, x["avg_latency_ms"]))
 
         return candidates[0] if candidates else None

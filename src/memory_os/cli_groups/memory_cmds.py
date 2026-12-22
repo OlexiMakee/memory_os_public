@@ -725,44 +725,56 @@ def cmd_unlinked(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     return 0
 
 def cmd_stats(args: argparse.Namespace, config: MemoryOSConfig) -> int:
-    os_kernel = MemoryOS(config)
-    conn = os_kernel.get_connection()
+    where, params = ("WHERE run_id = ?", (args.run_id,)) if args.run_id else ("", ())
+
+    def money(value: float | None) -> float | None:
+        return None if value is None else round(value, 5)
+
+    conn = MemoryOS(config).get_connection()
     try:
-        cur = conn.cursor()
-        
-        cur.execute("SELECT COUNT(*), SUM(cost), SUM(input_tokens), SUM(output_tokens), AVG(latency_ms) FROM memory_os_telemetry")
-        total_row = cur.fetchone()
-        totals = {
-            "calls": total_row[0] or 0,
-            "cost_usd": round(total_row[1] or 0, 5) if total_row[1] else 0.0,
-            "input_tokens": total_row[2] or 0,
-            "output_tokens": total_row[3] or 0,
-            "avg_latency_ms": round(total_row[4] or 0, 1) if total_row[4] else 0.0
-        }
-        
-        cur.execute("SELECT provider_id, model_id, COUNT(*), SUM(cost) FROM memory_os_telemetry GROUP BY provider_id, model_id")
-        models = []
-        for row in cur.fetchall():
-            models.append({
-                "provider": row[0],
-                "model": row[1],
-                "calls": row[2],
-                "cost_usd": round(row[3] or 0, 5) if row[3] else 0.0
-            })
-            
-        cur.execute("SELECT prompt_name, COUNT(*), AVG(latency_ms) FROM memory_os_telemetry GROUP BY prompt_name")
-        prompts = []
-        for row in cur.fetchall():
-            prompts.append({
-                "prompt": row[0],
-                "calls": row[1],
-                "avg_latency_ms": round(row[2] or 0, 1) if row[2] else 0.0
-            })
-            
+        total = conn.execute(
+            f"""
+            SELECT COUNT(*) AS calls, SUM(status != 'success') AS errors, SUM(cost) AS cost, SUM(cost IS NULL) AS unpriced,
+                   SUM(input_tokens) AS input, SUM(output_tokens) AS output, AVG(latency_ms) AS latency
+            FROM memory_os_telemetry {where}
+            """,
+            params,
+        ).fetchone()
+        by_model = conn.execute(
+            f"SELECT provider_id, model_id, COUNT(*) AS calls, SUM(cost) AS cost FROM memory_os_telemetry {where} GROUP BY provider_id, model_id",
+            params,
+        ).fetchall()
+        by_prompt = conn.execute(
+            f"SELECT prompt_name, COUNT(*) AS calls, AVG(latency_ms) AS latency FROM memory_os_telemetry {where} GROUP BY prompt_name",
+            params,
+        ).fetchall()
+        recent_runs = conn.execute(
+            f"""
+            SELECT run_id, MIN(created_at) AS started, COUNT(*) AS calls, SUM(status != 'success') AS errors,
+                   SUM(input_tokens) + SUM(output_tokens) AS tokens
+            FROM memory_os_telemetry {where} GROUP BY run_id ORDER BY MAX(id) DESC LIMIT 10
+            """,
+            params,
+        ).fetchall()
         report = {
-            "Total": totals,
-            "By_Model": models,
-            "By_Prompt": prompts
+            "Total": {
+                "calls": total["calls"],
+                "errors": total["errors"] or 0,
+                "cost_usd": money(total["cost"]) or 0.0,
+                "calls_without_known_cost": total["unpriced"] or 0,
+                "input_tokens": total["input"] or 0,
+                "output_tokens": total["output"] or 0,
+                "avg_latency_ms": round(total["latency"] or 0.0, 1),
+            },
+            "By_Model": [
+                {"provider": r["provider_id"], "model": r["model_id"], "calls": r["calls"], "cost_usd": money(r["cost"])}
+                for r in by_model
+            ],
+            "By_Prompt": [
+                {"prompt": r["prompt_name"], "calls": r["calls"], "avg_latency_ms": round(r["latency"] or 0.0, 1)}
+                for r in by_prompt
+            ],
+            "Recent_Runs": [dict(r) for r in recent_runs],
         }
         if getattr(args, "json", False):
             print(json.dumps(report, indent=2, ensure_ascii=False))

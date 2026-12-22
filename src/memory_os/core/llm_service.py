@@ -1,6 +1,8 @@
 from memory_os.core.logger import get_logger
 logger = get_logger(__name__)
-import sys
+import hashlib
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from memory_os.core.interfaces import ILlmProviderService
@@ -51,10 +53,40 @@ class _LlmCallContext:
     max_tokens: int
 
 
+@dataclass(frozen=True)
+class LlmReply:
+    text: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class LlmCall:
+    """What one request to one provider cost. Never holds the prompt or the answer."""
+
+    prompt_name: str
+    prompt_hash: str
+    provider: str
+    model: str
+    status: str
+    latency_ms: int
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class _Request:
+    model: str
+    send: Callable[[], LlmReply]
+
+
 class _ProviderAttempt:
     name: str
 
-    def try_call(self, ctx: _LlmCallContext) -> str | None:
+    def prepare(self, ctx: _LlmCallContext) -> _Request | None:
+        """None means the provider is not configured, so nothing was attempted."""
         raise NotImplementedError
 
 
@@ -127,7 +159,7 @@ def _call_llama_server(
     prompt: str,
     response_schema: dict[str, Any] | None = None,
     max_tokens: int = 200,
-) -> str:
+) -> LlmReply:
     """POST to llama-server /completion endpoint (raw completion, no chat-template wrapping).
 
     cache_prompt=True lets the server reuse KV cache for identical prefix tokens
@@ -159,7 +191,12 @@ def _call_llama_server(
     for marker in ("[end of text]", "<|endoftext|>", "<|end|>"):
         output = output.replace(marker, "")
     output = re.sub(r'.*?</think>\s*', '', output, flags=re.DOTALL)
-    return output.strip()
+    return LlmReply(
+        output.strip(),
+        input_tokens=result.get("tokens_evaluated") or 0,
+        output_tokens=result.get("tokens_predicted") or 0,
+        cached_tokens=result.get("tokens_cached") or 0,
+    )
 
 
 def _call_llama_cpp(
@@ -170,7 +207,7 @@ def _call_llama_cpp(
     timeout: float = 60.0,
     lora_path: str | None = None,
     max_tokens: int = 200,
-) -> str:
+) -> LlmReply:
     """
     Invoke llama-completion with -no-cnv (raw completion, no chat template).
     -no-cnv is critical for Qwen3.5-4B-Base: the default cli mode injects
@@ -216,7 +253,7 @@ def _call_llama_cpp(
         # Strip Qwen3.5 thinking block (</think> prefix) — appears when the
         # LoRA adapter was trained with chat template that enables chain-of-thought.
         output = re.sub(r'.*?</think>\s*', '', output, flags=re.DOTALL)
-        return output.strip()
+        return LlmReply(output.strip())
     finally:
         if schema_file:
             try:
@@ -278,7 +315,7 @@ def _call_ollama(
     user_message: str,
     format: dict[str, Any] | None = None,
     timeout: float = 120.0,
-) -> str:
+) -> LlmReply:
     """
     `format` is Ollama's structured-output parameter: a JSON Schema dict
     (e.g. from agent_brain.grammar.JSONSchemaConstraint) constrains the
@@ -303,7 +340,11 @@ def _call_ollama(
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         result = json.loads(resp.read())
-        return result["message"]["content"]
+    return LlmReply(
+        result["message"]["content"],
+        input_tokens=result.get("prompt_eval_count") or 0,
+        output_tokens=result.get("eval_count") or 0,
+    )
 
 
 def _discover_free_model(base_url: str, api_key: str, prov: str, timeout: float = 8.0) -> str | None:
@@ -379,7 +420,7 @@ def _discover_gemini_model(api_key: str, timeout: float = 8.0) -> str | None:
 class _LlamaServerProvider(_ProviderAttempt):
     name = "llama_server"
 
-    def try_call(self, ctx: _LlmCallContext) -> str | None:
+    def prepare(self, ctx: _LlmCallContext) -> _Request | None:
         import os
 
         url = _discover_llama_server(lora_role=ctx.lora_role)
@@ -387,125 +428,129 @@ class _LlamaServerProvider(_ProviderAttempt):
             return None
         lora_var = f"LLAMA_CPP_LORA_{ctx.lora_role.upper()}" if ctx.lora_role else "LLAMA_CPP_LORA"
         full_prompt = _raw_completion_prompt(ctx, has_lora=bool(os.environ.get(lora_var, "")))
-        try:
-            return _call_llama_server(url, full_prompt, ctx.response_schema, ctx.max_tokens)
-        except Exception as exc:
-            logger.error(f"[DefaultLlmProviderService] llama_server call failed: {exc}")
-            return None
+        # The server runs the one model it was started with and does not take a name.
+        return _Request("", lambda: _call_llama_server(url, full_prompt, ctx.response_schema, ctx.max_tokens))
 
 
 class _LlamaCppProvider(_ProviderAttempt):
     name = "llama_cpp"
 
-    def try_call(self, ctx: _LlmCallContext) -> str | None:
+    def prepare(self, ctx: _LlmCallContext) -> _Request | None:
+        from pathlib import Path
+
         discovered = _discover_llama_cpp(lora_role=ctx.lora_role)
         if not discovered:
             return None
         binary, model_path, lora_path = discovered
         full_prompt = _raw_completion_prompt(ctx, has_lora=bool(lora_path))
-        try:
-            return _call_llama_cpp(
-                binary,
-                model_path,
-                full_prompt,
-                ctx.response_schema,
-                lora_path=lora_path,
-                max_tokens=ctx.max_tokens,
-            )
-        except Exception as exc:
-            logger.error(f"[DefaultLlmProviderService] llama_cpp call failed: {exc}")
-            return None
+        return _Request(Path(model_path).name, lambda: _call_llama_cpp(
+            binary,
+            model_path,
+            full_prompt,
+            ctx.response_schema,
+            lora_path=lora_path,
+            max_tokens=ctx.max_tokens,
+        ))
 
 
 class _OllamaProvider(_ProviderAttempt):
     name = "ollama"
 
-    def try_call(self, ctx: _LlmCallContext) -> str | None:
+    def prepare(self, ctx: _LlmCallContext) -> _Request | None:
         import os
 
         host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-        resolved_model = ctx.model or _discover_ollama_model(host)
-        if not resolved_model:
+        model = ctx.model or _discover_ollama_model(host)
+        if not model:
             return None
-        try:
-            return _call_ollama(
-                host,
-                resolved_model,
-                ctx.system_prompt,
-                ctx.user_message,
-                format=ctx.response_schema,
-            )
-        except Exception as exc:
-            logger.error(f"[DefaultLlmProviderService] ollama direct call failed: {exc}")
-            return None
+        return _Request(model, lambda: _call_ollama(
+            host,
+            model,
+            ctx.system_prompt,
+            ctx.user_message,
+            format=ctx.response_schema,
+        ))
+
+
+def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str], timeout: float = 60) -> dict[str, Any]:
+    import json
+    import urllib.request
+
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", **headers})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read())
 
 
 class _GeminiProvider(_ProviderAttempt):
     name = "gemini"
 
-    def try_call(self, ctx: _LlmCallContext) -> str | None:
+    def prepare(self, ctx: _LlmCallContext) -> _Request | None:
         import os
 
         api_key = os.environ.get("GEMINI_API_KEY", "")
         if not api_key:
             return None
-        resolved_model = ctx.model or _discover_gemini_model(api_key) or _LAST_RESORT_MODEL["gemini"]
-        try:
-            import json
-            import urllib.request
+        model = ctx.model or _discover_gemini_model(api_key) or _LAST_RESORT_MODEL["gemini"]
+        return _Request(model, lambda: self._send(ctx, model, api_key))
 
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{resolved_model}:generateContent?key={api_key}"
-            payload = {
+    @staticmethod
+    def _send(ctx: _LlmCallContext, model: str, api_key: str) -> LlmReply:
+        result = _post_json(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}",
+            {
                 "systemInstruction": {"parts": [{"text": ctx.system_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": ctx.user_message}]}],
-            }
-            data = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                result = json.loads(resp.read())
-                return result["candidates"][0]["content"]["parts"][0]["text"]
-        except Exception as exc:
-            logger.error(f"[DefaultLlmProviderService] gemini direct call failed: {exc}")
-            return None
+            },
+            headers={},
+        )
+        usage = result.get("usageMetadata") or {}
+        return LlmReply(
+            result["candidates"][0]["content"]["parts"][0]["text"],
+            input_tokens=usage.get("promptTokenCount") or 0,
+            output_tokens=usage.get("candidatesTokenCount") or 0,
+            cached_tokens=usage.get("cachedContentTokenCount") or 0,
+        )
 
 
 class _OpenAICompatibleProvider(_ProviderAttempt):
     def __init__(self, name: str):
         self.name = name
 
-    def try_call(self, ctx: _LlmCallContext) -> str | None:
+    def prepare(self, ctx: _LlmCallContext) -> _Request | None:
         import os
 
         cfg = _OPENAI_COMPATIBLE[self.name]
         api_key = os.environ.get(cfg["env_key"], "")
         if not api_key:
             return None
-        resolved_model = (
+        model = (
             ctx.model
             or _discover_free_model(cfg["base_url"], api_key, self.name)
             or _LAST_RESORT_MODEL[self.name]
         )
-        try:
-            import json
-            import urllib.request
+        return _Request(model, lambda: self._send(ctx, model, cfg["base_url"], api_key))
 
-            url = f"{cfg['base_url']}/chat/completions"
-            payload = {
-                "model": resolved_model,
+    @staticmethod
+    def _send(ctx: _LlmCallContext, model: str, base_url: str, api_key: str) -> LlmReply:
+        result = _post_json(
+            f"{base_url}/chat/completions",
+            {
+                "model": model,
                 "messages": [
                     {"role": "system", "content": ctx.system_prompt},
                     {"role": "user", "content": ctx.user_message},
-                ]
-            }
-            data = json.dumps(payload).encode("utf-8")
-            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
-            req = urllib.request.Request(url, data=data, headers=headers)
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                result = json.loads(resp.read())
-                return result["choices"][0]["message"]["content"]
-        except Exception as exc:
-            logger.error(f"[DefaultLlmProviderService] {self.name} direct call failed: {exc}")
-            return None
+                ],
+            },
+            headers={"Authorization": f"Bearer {api_key}"},
+        )
+        usage = result.get("usage") or {}
+        return LlmReply(
+            result["choices"][0]["message"]["content"],
+            input_tokens=usage.get("prompt_tokens") or 0,
+            output_tokens=usage.get("completion_tokens") or 0,
+            cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0,
+        )
 
 
 def _provider_chain(provider: str | None = None) -> list[_ProviderAttempt]:
@@ -529,7 +574,9 @@ def _call_llm_direct(user_message: str, system_prompt: str,
                      provider: str | None = None, model: str | None = None,
                      response_schema: dict[str, Any] | None = None,
                      lora_role: str | None = None,
-                     max_tokens: int | None = None) -> str:
+                     max_tokens: int | None = None,
+                     prompt_name: str = "",
+                     on_call: Callable[[LlmCall], None] | None = None) -> str:
     """
     Local-first LLM caller using env vars + urllib, no required dependencies.
 
@@ -539,6 +586,8 @@ def _call_llm_direct(user_message: str, system_prompt: str,
     max_tokens: auto-derived from lora_role if None (400 for responder, 200 otherwise).
     llama_server and llama_cpp both honor this; cloud providers do not (they have
     their own defaults).
+
+    on_call receives one LlmCall per request sent, failed requests included.
     """
     if max_tokens is None:
         max_tokens = 400 if lora_role == "responder" else 200
@@ -554,9 +603,33 @@ def _call_llm_direct(user_message: str, system_prompt: str,
     )
 
     for provider_attempt in _provider_chain(provider):
-        result = provider_attempt.try_call(ctx)
-        if result is not None:
-            return result
+        request = provider_attempt.prepare(ctx)
+        if request is None:
+            continue
+        started = time.monotonic()
+        reply = None
+        try:
+            answer = request.send()
+            if answer.text is None:
+                raise ValueError("the reply has no text")
+            reply = answer
+        except Exception as exc:
+            logger.error(f"[DefaultLlmProviderService] {provider_attempt.name} call failed: {exc}")
+        if on_call:
+            usage = reply or LlmReply("")
+            on_call(LlmCall(
+                prompt_name=prompt_name,
+                prompt_hash=hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()[:12],
+                provider=provider_attempt.name,
+                model=request.model,
+                status="success" if reply else "error",
+                latency_ms=round((time.monotonic() - started) * 1000),
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cached_tokens=usage.cached_tokens,
+            ))
+        if reply:
+            return reply.text
 
     raise RuntimeError("No LLM provider configured with valid API keys in environment.")
 
@@ -569,6 +642,9 @@ class DefaultLlmProviderService(ILlmProviderService):
     GROQ_API_KEY, OPENROUTER_API_KEY, OPENAI_API_KEY in that order.
     """
 
+    def __init__(self, on_call: Callable[[LlmCall], None] | None = None):
+        self.on_call = on_call
+
     def call_llm(
         self,
         user_message: str,
@@ -578,5 +654,9 @@ class DefaultLlmProviderService(ILlmProviderService):
         response_schema: dict[str, Any] | None = None,
         lora_role: str | None = None,
         max_tokens: int | None = None,
+        prompt_name: str = "",
     ) -> str:
-        return _call_llm_direct(user_message, system_prompt, provider, model, response_schema, lora_role, max_tokens)
+        return _call_llm_direct(
+            user_message, system_prompt, provider, model, response_schema, lora_role, max_tokens,
+            prompt_name=prompt_name, on_call=self.on_call,
+        )

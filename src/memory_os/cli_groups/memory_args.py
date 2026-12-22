@@ -172,6 +172,7 @@ def register_memory_parsers(subparsers: Any) -> None:
 
     stats_parser = subparsers.add_parser("stats", help=argparse.SUPPRESS)
     stats_parser.add_argument("--json", action="store_true", help="Output raw JSON instead of human-readable YAML.")
+    stats_parser.add_argument("--run-id", dest="run_id", help="Only LLM calls made by this run.")
     stats_parser.set_defaults(func=cmd_stats)
 
     rag_parser = subparsers.add_parser("rag", help=argparse.SUPPRESS)
