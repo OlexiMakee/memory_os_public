@@ -19,6 +19,13 @@ def _stems(text: str) -> set[str]:
     """Word beginnings without the ending, so 'знижка' and 'знижки' or 'rotate' and 'rotating' meet."""
     return {w[:max(4, len(w) - 2)] for w in re.split(r"\W+", text.lower()) if len(w) >= 4}
 
+def _replaced_keys(patch: Any) -> list[Any]:
+    """Keys a replace_* patch may have taken out of the file."""
+    if "changes" in patch.payload:
+        return [change["key"] for change in patch.payload["changes"]]
+    return patch.payload.get("removed", [])
+
+
 class MemorySearcher:
     """Queries Memory OS nodes, codebase symbols, and traverses graph relations."""
 
@@ -578,12 +585,13 @@ class MemorySearcher:
         touched_node_ids = set()
         
         if patch.operation in ("upsert_node", "update_node", "deprecate_node", "restore_node"):
-            if patch.target:
-                touched_node_ids.add(patch.target)
+            # Rolling back a batch restores several nodes; its target is the file, not a node.
+            touched_node_ids.update(patch.payload.get("ids") or [patch.target])
+            touched_node_ids.discard("")
         elif patch.operation == "replace_nodes":
             db_summaries = db.get_graph_node_summaries()
 
-            self.repository.sync_graph_nodes()
+            self.repository.sync_graph_nodes(removed=_replaced_keys(patch))
             nodes = self._load_nodes()
             nodes_by_id = {n["id"]: n for n in nodes if n.get("id")}
 
@@ -606,7 +614,7 @@ class MemorySearcher:
             db.delete_graph_edge(patch.source, patch.target, patch.type)
             return
         elif patch.operation == "replace_edges":
-            self.repository.sync_graph_edges()
+            self.repository.sync_graph_edges(removed=map(tuple, _replaced_keys(patch)))
             return
         elif patch.operation == "upsert_edges":
             for edge in patch.payload.get("edges") or []:
@@ -617,7 +625,7 @@ class MemorySearcher:
                 db.delete_graph_edge(source, target, edge_type)
             return
         elif patch.operation == "restore_edge":
-            self.repository.sync_graph_edges()
+            self.repository.sync_graph_edges(removed=map(tuple, patch.payload.get("keys") or []))
             return
         else:
             return

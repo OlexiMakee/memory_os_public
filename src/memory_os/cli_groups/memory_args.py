@@ -57,7 +57,11 @@ def register_memory_parsers(subparsers: Any) -> None:
 
     sync_parser = subparsers.add_parser(
         "sync",
-        help="Sync JSONL memory nodes to SQLite FTS5 graph database.",
+        help="Sync JSONL memory nodes and edges to the SQLite index. Exits with 1 if the database has rows the files lack.",
+    )
+    sync_parser.add_argument(
+        "--delete-db-only", action="store_true",
+        help="Delete nodes and edges that exist only in the database. Without it they are kept and listed.",
     )
     sync_parser.add_argument("--json", action="store_true", help="Output result as JSON.")
     sync_parser.set_defaults(func=cmd_sync)

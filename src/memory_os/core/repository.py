@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import asdict
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
 from typing import Any
+from memory_os.core.core import UPSERT_GRAPH_NODE
 from memory_os.core.interfaces import IMemoryStorage, IMemoryOSConfig
 from memory_os.core.models import MemoryNode, MemoryEdge, TaskCapsule
 from memory_os.core.registry import RelationContractRegistry
@@ -13,6 +15,18 @@ def _reinsert_rows(rows: list[dict[str, Any]], saved: list[dict[str, Any]]) -> N
     # row sharing the key was removed first.
     for item in sorted(saved, key=lambda r: int(r.get("index", 0))):
         rows.insert(min(int(item.get("index", 0)), len(rows)), dict(item["row"]))
+
+
+@dataclass(frozen=True)
+class DbOnlyRows:
+    """Graph rows that the SQLite index has and the JSONL files do not."""
+
+    nodes: list[dict[str, str]]
+    edges: list[dict[str, str]]
+
+    @property
+    def count(self) -> int:
+        return len(self.nodes) + len(self.edges)
 
 
 class MemoryRepository:
@@ -67,44 +81,71 @@ class MemoryRepository:
         self.indexer = MemoryOS(self.config)
         return self.indexer
 
-    def sync_graph_nodes(self) -> None:
-        db = self._indexer()
-        nodes = self.get_nodes()
-        conn = db.get_connection()
+    def sync_graph_nodes(self, removed: Iterable[str] = (), delete_db_only: bool = False) -> list[dict[str, str]]:
+        """Index every node of the JSONL files. Returns the rows found only in the database.
+
+        Those rows are kept unless delete_db_only is set: the database may hold their last copy.
+        `removed` names nodes the caller has just taken out of the file, so they are deleted and not returned.
+        """
+        conn = self._indexer().get_connection()
         try:
-            conn.execute("DELETE FROM graph_nodes")
-            for n in nodes:
-                tags = ",".join(n.tags) if n.tags else None
-                conn.execute("""
-                    INSERT INTO graph_nodes (id, type, summary, status, freshness, trust, tags)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, (n.id, n.type, n.summary, n.status, n.freshness, n.trust, tags))
+            # Lock before reading the file: writers append to it first and index second, so a node
+            # written meanwhile cannot look like a database-only one.
+            conn.execute("BEGIN IMMEDIATE")
+            nodes: dict[str, MemoryNode] = {}
+            for node in self.get_nodes():
+                nodes.setdefault(node.id, node)  # the first line of a duplicated id wins, as in search
+            missing = [
+                dict(row) for row in conn.execute("SELECT id, type, summary FROM graph_nodes ORDER BY id")
+                if row["id"] not in nodes
+            ]
+            expected = set(removed)
+            conn.executemany(
+                "DELETE FROM graph_nodes WHERE id = ?",
+                [(row["id"],) for row in missing if delete_db_only or row["id"] in expected],
+            )
+            conn.executemany(UPSERT_GRAPH_NODE, [
+                (n.id, n.type, n.summary, n.status, n.freshness, n.trust, ",".join(n.tags) if n.tags else None)
+                for n in nodes.values()
+            ])
             conn.commit()
         finally:
             conn.close()
+        return [row for row in missing if row["id"] not in expected]
 
-    def sync_graph_edges(self) -> None:
-        db = self._indexer()
-        edges = self.get_edges()
-        conn = db.get_connection()
+    def sync_graph_edges(
+        self, removed: Iterable[tuple[str, str, str]] = (), delete_db_only: bool = False
+    ) -> list[dict[str, str]]:
+        """The same contract as sync_graph_nodes, for edges."""
+        conn = self._indexer().get_connection()
         try:
-            conn.execute("DELETE FROM graph_edges")
-            for e in edges:
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO graph_edges (source, target, type)
-                    VALUES (?, ?, ?)
-                    """,
-                    (e.source, e.target, e.type),
-                )
+            conn.execute("BEGIN IMMEDIATE")
+            edges = dict.fromkeys((e.source, e.target, e.type) for e in self.get_edges())
+            missing = [
+                tuple(row) for row in
+                conn.execute("SELECT source, target, type FROM graph_edges ORDER BY source, target, type")
+                if tuple(row) not in edges
+            ]
+            expected = set(removed)
+            conn.executemany(
+                "DELETE FROM graph_edges WHERE source = ? AND target = ? AND type = ?",
+                [key for key in missing if delete_db_only or key in expected],
+            )
+            conn.executemany("INSERT OR IGNORE INTO graph_edges (source, target, type) VALUES (?, ?, ?)", list(edges))
             conn.commit()
         finally:
             conn.close()
+        return [
+            {"source": source, "target": target, "type": kind}
+            for source, target, kind in missing if (source, target, kind) not in expected
+        ]
 
-    def sync_sqlite(self) -> None:
+    def sync_sqlite(self, delete_db_only: bool = False) -> DbOnlyRows:
         """Mirror canonical JSONL graph state into the SQLite search index."""
-        self.sync_graph_nodes()
-        self.sync_graph_edges()
+        return DbOnlyRows(
+            nodes=self.sync_graph_nodes(delete_db_only=delete_db_only),
+            edges=self.sync_graph_edges(delete_db_only=delete_db_only),
+        )
 
     def get_edges(self) -> list[MemoryEdge]:
         raw = self.storage.load_jsonl(self._get_edges_path())
@@ -351,6 +392,10 @@ class MemoryRepository:
                 nodes = apply_keyed_changes(current, patch.payload["changes"], lambda row: row.get("id"))
             else:
                 nodes = [dict(n) for n in patch.payload.get("nodes", [])]
+                kept_ids = {n.get("id") for n in nodes}
+                patch.payload["removed"] = [
+                    n.get("id") for n in self.storage.load_jsonl(self._get_nodes_path()) if n.get("id") not in kept_ids
+                ]
             self.storage.save_jsonl(self._get_nodes_path(), nodes)
             changed_graph = True
 
@@ -430,6 +475,11 @@ class MemoryRepository:
                 )
             else:
                 edges = [dict(e) for e in patch.payload.get("edges", [])]
+                kept_keys = {(e.get("source"), e.get("target"), e.get("type")) for e in edges}
+                patch.payload["removed"] = [
+                    key for e in self.storage.load_jsonl(self._get_edges_path())
+                    if (key := (e.get("source"), e.get("target"), e.get("type"))) not in kept_keys
+                ]
             self.storage.save_jsonl(self._get_edges_path(), edges)
             changed_graph = True
 

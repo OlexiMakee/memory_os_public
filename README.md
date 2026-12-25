@@ -41,7 +41,7 @@ memory-os search "authentication"
 
 # Record an architectural fact or policy
 memory-os memory write --type fact --summary "Use SQLite WAL mode for local index"
-memory-os sync
+memory-os sync   # files -> SQLite; exits with 1 and lists rows that exist only in the database
 
 # Enforce deterministic command evidence before marking a task done
 memory-os evidence init --task feat-auth --risk-class medium

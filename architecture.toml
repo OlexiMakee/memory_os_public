@@ -5,6 +5,7 @@ sqlite3 = [
     "src/memory_os/core/db.py",
     "src/memory_os/core/telemetry_policy.py",
     "src/memory_os/core/core.py",
+    "src/memory_os/core/index_sync.py",
     "src/memory_os/modules/backup.py",
     "src/memory_os/toolkit/doctor.py",
     "src/memory_os/adapters/otel_exporter.py",
