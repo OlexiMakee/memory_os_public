@@ -54,7 +54,7 @@ def build_mcp_server_entry(
     return {
         "name": server_name,
         "command": py_bin,
-        "args": ["-m", "memory_os", "--root", str(root.resolve()), "mcp"],
+        "args": ["-m", "memory_os", "--root", str(root.resolve()), "mcp", "serve", "--write"],
     }
 
 

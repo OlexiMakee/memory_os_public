@@ -87,8 +87,8 @@ def register_llm_parsers(subparsers: Any) -> None:
     mcp_manifest_parser.set_defaults(func=cmd_mcp)
     mcp_audit_parser = mcp_subparsers.add_parser("audit", help="Report MCP SDK availability and tool counts (offline).")
     mcp_audit_parser.set_defaults(func=cmd_mcp)
-    mcp_serve_parser = mcp_subparsers.add_parser("serve", help="Dry-run by default; --write attempts a real server (not implemented in this stage).")
-    mcp_serve_parser.add_argument("--write", action="store_true", help="Attempt a real MCP server instead of a dry-run description.")
+    mcp_serve_parser = mcp_subparsers.add_parser("serve", help="Dry-run by default; --write runs the stdio server.")
+    mcp_serve_parser.add_argument("--write", action="store_true", help="Run the stdio JSON-RPC server until stdin closes.")
     mcp_serve_parser.set_defaults(func=cmd_mcp)
     for p in (mcp_manifest_parser, mcp_audit_parser, mcp_serve_parser):
         p.add_argument("--format", choices={"json", "text"}, default="json")

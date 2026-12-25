@@ -1,20 +1,21 @@
 """Declarative MCP capability adapter for Memory OS.
 
-This stage declares the least-privilege surface that Memory OS would expose via
-MCP and provides a small authorization guard for future tool dispatch. It
-intentionally does not run a blocking stdio server loop yet.
+Declares the least-privilege surface that Memory OS exposes via MCP, authorizes
+each tool call against it, and serves it over stdio JSON-RPC.
 
-External content that reaches future MCP tools must be treated as untrusted
+External content that reaches MCP tools must be treated as untrusted
 data, never as executable instruction.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import sys
-from pathlib import Path
 from typing import Any, TextIO
+
+from memory_os.core.config import MemoryOSConfig
 
 
 AllowedTool = tuple[str, bool]
@@ -154,8 +155,8 @@ def audit() -> dict[str, Any]:
 
 def dispatch_tool(
     tool_name: str,
+    config: MemoryOSConfig,
     arguments: dict[str, Any] | None = None,
-    root_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Execute an authorized MCP tool call against the local Memory OS workspace."""
     args = dict(arguments or {})
@@ -163,11 +164,6 @@ def dispatch_tool(
     auth = authorize_tool_call(tool_name, approved=approved)
     if not auth["ok"]:
         return auth
-
-    from memory_os.core.config import MemoryOSConfig
-
-    base_root = (root_dir or Path.cwd()).resolve()
-    config = MemoryOSConfig(config_path=str(base_root / "memory_os.config.json"))
 
     if tool_name == "search_memory":
         from memory_os.modules.search import MemorySearcher
@@ -238,7 +234,7 @@ def dispatch_tool(
 
 def handle_jsonrpc_message(
     message: dict[str, Any],
-    root_dir: Path | None = None,
+    config: MemoryOSConfig,
 ) -> dict[str, Any] | None:
     """Process a single MCP JSON-RPC 2.0 request and return a response dict (or None for notifications)."""
     method = message.get("method", "")
@@ -277,7 +273,7 @@ def handle_jsonrpc_message(
     if method == "tools/call":
         tool_name = str(params.get("name", ""))
         arguments = params.get("arguments") or {}
-        outcome = dispatch_tool(tool_name, arguments=arguments, root_dir=root_dir)
+        outcome = dispatch_tool(tool_name, config, arguments=arguments)
         is_error = not outcome.get("ok", False)
         return {
             "jsonrpc": "2.0",
@@ -296,10 +292,10 @@ def handle_jsonrpc_message(
 
 
 def serve(
+    config: MemoryOSConfig,
     dry_run: bool = True,
     in_stream: TextIO | None = None,
     out_stream: TextIO | None = None,
-    root_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Run the MCP stdio JSON-RPC server or return the dry-run manifest."""
     if dry_run:
@@ -311,6 +307,9 @@ def serve(
         }
 
     reader = in_stream or sys.stdin
+    # MCP is UTF-8; piped stdin on Windows defaults to a legacy code page and garbles non-Latin queries.
+    if isinstance(reader, io.TextIOWrapper):
+        reader.reconfigure(encoding="utf-8")
     writer = out_stream or sys.stdout
     processed = 0
 
@@ -330,7 +329,7 @@ def serve(
             writer.flush()
             continue
 
-        response = handle_jsonrpc_message(payload, root_dir=root_dir)
+        response = handle_jsonrpc_message(payload, config)
         processed += 1
         if response is not None:
             writer.write(json.dumps(response, ensure_ascii=False) + "\n")
