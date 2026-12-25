@@ -22,7 +22,7 @@ Zero mandatory external dependencies. 100% local-first. Plain-file `JSONL` groun
 
 ```bash
 # 1. Install (Python 3.11+, zero mandatory dependencies; not on PyPI yet)
-pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.5"
+pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.6"
 
 # 2. Initialize plain-file memory & spec structure in your repo
 memory-os init
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: OlexiMakee/memory_os_public@v0.2.5
+      - uses: OlexiMakee/memory_os_public@v0.2.6
         with:
           require-evidence: "true"
           max-changed-files: "10"
