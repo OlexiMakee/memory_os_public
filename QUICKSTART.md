@@ -1,13 +1,13 @@
 # Memory OS Quickstart
 
-Short path from zero to a working install. Python 3.9+.
+Short path from zero to a working install. Python 3.11+.
 
 ## 1. Install
 
 From a tagged release (not on PyPI yet):
 
 ```bash
-pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.5"
+pip install "git+https://github.com/OlexiMakee/memory_os_public.git@v0.2.6"
 ```
 
 From source, for development:
