@@ -807,7 +807,7 @@ def test_link_infer_degree_cap_limits_dense_candidates(root):
     assert all(edge.source == "hub" for edge in limited)
 
 
-def test_sync_graph_nodes_rebuilds_sqlite_without_stale_rows(root):
+def test_sync_graph_nodes_keeps_rows_missing_from_the_file_until_told_to_delete_them(root):
     config = _cfg(root)
     first = {
         "id": "fact:sync-a",
@@ -826,7 +826,9 @@ def test_sync_graph_nodes_rebuilds_sqlite_without_stale_rows(root):
     repo = MemoryRepository(FileSystemMemoryStorage(), config, indexer=MemoryOS(config))
     repo.sync_graph_nodes()
     _write_jsonl(config.memory_dir / "nodes.jsonl", [second])
-    repo.sync_graph_nodes()
+    assert [row["id"] for row in repo.sync_graph_nodes()] == ["fact:sync-a"]
+    assert [row["id"] for row in repo.sync_graph_nodes()] == ["fact:sync-a"]
+    repo.sync_graph_nodes(delete_db_only=True)
 
     conn = MemoryOS(config).get_connection()
     try:
