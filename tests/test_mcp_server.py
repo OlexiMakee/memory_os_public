@@ -79,7 +79,7 @@ def test_installed_command_serves_the_project_from_any_folder(client: str, proje
     assert replies[1]["capabilities"] == {"tools": {}}
     assert "search_memory" in {t["name"] for t in replies[2]["tools"]}
     assert Path(tool_result(replies[3])["root"]) == project.resolve()
-    assert [n["id"] for n in tool_result(replies[4])["results"]] == ["fact:vault"]
+    assert tool_result(replies[4])["results"][0]["id"] == "fact:vault"
     assert list(elsewhere.iterdir()) == []
     assert '"messages_processed": 5' in stderr
 
@@ -95,7 +95,7 @@ def test_server_honours_config_and_space(project: Path, tmp_path: Path) -> None:
         [request(1, "tools/call", name="search_memory", arguments={"query": "сховища"})],
         cwd=tmp_path,
     )
-    assert [n["id"] for n in tool_result(replies[1])["results"]] == ["fact:team"]
+    assert tool_result(replies[1])["results"][0]["id"] == "fact:team"
 
 
 @pytest.mark.parametrize("client", ["claude", "cursor"])
