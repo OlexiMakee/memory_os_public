@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
 import sys
 from contextlib import closing
 from pathlib import Path
@@ -12,7 +13,6 @@ import pytest
 
 from memory_os import MemoryOS, MemoryOSConfig
 from memory_os.cli import main
-from memory_os.core import index_sync
 from memory_os.core.core import SCHEMA_VERSION
 from memory_os.core.patch import RelationPatchStore
 from memory_os.core.repository import MemoryRepository
@@ -111,8 +111,6 @@ def test_failed_upgrade_leaves_the_database_as_it_was(tmp_path: Path) -> None:
 
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    monkeypatch.setattr(index_sync, "_index_is_stale", False)
-
     def run(*argv: str) -> tuple[int, str, str]:
         monkeypatch.setattr(sys, "argv", ["memory_os", "--root", str(tmp_path), *argv])
         monkeypatch.setenv("MEMORY_OS_CONFIG_PATH", "")
@@ -234,13 +232,18 @@ def test_duplicate_ids_in_the_file_do_not_break_sync(repo: MemoryRepository) -> 
     assert _query(repo.config.db_path, "SELECT summary FROM graph_nodes WHERE id = 'fact:one'") == [("summary of fact:one",)]
 
 
-def test_failed_indexing_says_that_the_write_was_saved(project, repo: MemoryRepository) -> None:
+def test_failed_indexing_says_that_the_write_was_saved(repo: MemoryRepository) -> None:
     db = repo.config.db_path
     _script(db, "CREATE TRIGGER broken BEFORE INSERT ON graph_nodes BEGIN SELECT RAISE(ABORT, 'index trouble'); END;")
 
-    code, _, err = project("memory", "write", "--id", "fact:new", "--summary", "Saved anyway", "--relates-to", "fact:one")
+    # A real process: the logger keeps the stderr it was created with, which capsys does not see.
+    done = subprocess.run(
+        [sys.executable, "-m", "memory_os", "--root", str(repo.config.root_dir), "memory", "write",
+         "--id", "fact:new", "--summary", "Saved anyway", "--relates-to", "fact:one"],
+        capture_output=True, encoding="utf-8",
+    )
 
-    assert code == 1
-    assert "is saved" in err and "index trouble" in err and "memory_os sync" in err
+    assert done.returncode == 1
+    assert all(text in done.stderr for text in ("is saved", "index trouble", "memory_os sync")), done.stderr
     assert "fact:new" in {n.id for n in repo.get_local_nodes()}
     assert "fact:new" in {e.source for e in repo.get_edges()}, "the rest of the command still runs"
