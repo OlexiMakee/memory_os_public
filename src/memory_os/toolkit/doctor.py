@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from memory_os.core.config import MemoryOSConfig
+from memory_os.core.core import SCHEMA_VERSION
 from memory_os.core.process import pid_alive
 
 
@@ -96,6 +97,7 @@ class DoctorService:
             "active_nodes": None,
             "telemetry_records": None,
             "telemetry": {},
+            "schema_version": None,
             "error": "",
         }
         if not path.exists():
@@ -104,6 +106,7 @@ class DoctorService:
         connection = None
         try:
             connection = sqlite3.connect(str(path))
+            report["schema_version"] = connection.execute("PRAGMA user_version").fetchone()[0]
             report["active_nodes"] = connection.execute(
                 "SELECT COUNT(*) FROM graph_nodes WHERE valid_to IS NULL"
             ).fetchone()[0]
@@ -176,6 +179,11 @@ def render_doctor_text(report: dict[str, Any]) -> str:
     database = report["database"]
     if database["exists"]:
         lines.append(f"  [✓] SQLite DB: Found at {database['relative_path']}")
+        if database["schema_version"] is not None and database["schema_version"] < SCHEMA_VERSION:
+            lines.append(
+                f"  [!] SQLite DB has schema version {database['schema_version']}; "
+                f"'memory_os sync' upgrades it to {SCHEMA_VERSION}"
+            )
         if database["error"]:
             lines.append(f"  [✗] SQLite DB connection error: {database['error']}")
         else:

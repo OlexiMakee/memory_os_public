@@ -5,10 +5,32 @@ from typing import Any
 
 from memory_os.core.exceptions import SchemaVersionError
 from memory_os.core.interfaces import IMemoryOSConfig
+from memory_os.core.logger import get_logger
+
+logger = get_logger(__name__)
 
 # Stored in PRAGMA user_version. Raise it with every change to the tables below and
 # migrate older databases in init_db; 0 is any database from before versioning.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+
+GRAPH_NODE_COLUMNS = (
+    "id", "type", "summary", "status", "freshness", "trust", "tags",
+    "valid_from", "valid_to", "access_count", "last_accessed",
+)
+
+# An indexed row is live by definition, so a leftover valid_to from an old database is cleared.
+UPSERT_GRAPH_NODE = """
+    INSERT INTO graph_nodes (id, type, summary, status, freshness, trust, tags)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+        type = excluded.type,
+        summary = excluded.summary,
+        status = excluded.status,
+        freshness = excluded.freshness,
+        trust = excluded.trust,
+        tags = excluded.tags,
+        valid_to = NULL
+"""
 
 
 def check_schema_version(conn: sqlite3.Connection, source: object) -> int:
@@ -25,14 +47,55 @@ def _is_read_only_error(exc: sqlite3.OperationalError) -> bool:
     return exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN)
 
 
+def _set_aside_old_graph_nodes(conn: sqlite3.Connection) -> bool:
+    """Rename a graph_nodes table with an outdated shape to graph_nodes_old, so the current one can be created.
+
+    Early releases created it without a primary key on id (every update appended a row and closed
+    the previous one with valid_to) or without the valid_* columns; ALTER TABLE cannot add either.
+    """
+    for trigger in ("graph_nodes_ai", "graph_nodes_ad", "graph_nodes_au"):
+        conn.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+    conn.execute("DROP TABLE IF EXISTS graph_nodes_fts")
+    columns = {row["name"]: row["pk"] for row in conn.execute("PRAGMA table_info(graph_nodes)")}
+    if not columns or (columns["id"] and set(columns) >= set(GRAPH_NODE_COLUMNS)):
+        return False
+    conn.execute("ALTER TABLE graph_nodes RENAME TO graph_nodes_old")
+    return True
+
+
+def _copy_old_graph_nodes(conn: sqlite3.Connection) -> None:
+    """Move rows from graph_nodes_old: the live version of each id to graph_nodes, the others to graph_nodes_history."""
+    old_columns = {row["name"] for row in conn.execute("PRAGMA table_info(graph_nodes_old)")}
+    live_first = "valid_to IS NULL DESC, " if "valid_to" in old_columns else ""
+    conn.execute(f"""
+        CREATE TEMP TABLE current_versions AS
+        SELECT version FROM (
+            SELECT rowid AS version, ROW_NUMBER() OVER (PARTITION BY id ORDER BY {live_first}rowid DESC) AS position
+            FROM graph_nodes_old
+        ) WHERE position = 1
+    """)
+    columns = ", ".join(name for name in GRAPH_NODE_COLUMNS if name in old_columns)
+    conn.execute(f"""
+        INSERT INTO graph_nodes ({columns})
+        SELECT {columns} FROM graph_nodes_old WHERE rowid IN (SELECT version FROM current_versions) ORDER BY rowid
+    """)
+    superseded = "FROM graph_nodes_old WHERE rowid NOT IN (SELECT version FROM current_versions)"
+    count = conn.execute(f"SELECT COUNT(*) {superseded}").fetchone()[0]
+    if count:
+        conn.execute(f"CREATE TABLE graph_nodes_history AS SELECT * {superseded} ORDER BY rowid")
+        logger.info(f"Database upgrade: moved {count} superseded node version(s) to table graph_nodes_history.")
+    conn.execute("DROP TABLE current_versions")
+    conn.execute("DROP TABLE graph_nodes_old")
+
+
 def open_search_index(config: IMemoryOSConfig) -> "MemoryOS | None":
-    """The SQLite index, or None where it does not exist and may not be created: a checkout mounted read-only."""
+    """The SQLite index, or None where it may not be created or upgraded: a checkout mounted read-only."""
     try:
         return MemoryOS(config)
     except PermissionError:
         pass
     except sqlite3.OperationalError as exc:
-        if config.db_path.exists() or not _is_read_only_error(exc):
+        if not _is_read_only_error(exc):
             raise
     return None
 
@@ -86,13 +149,17 @@ class MemoryOS:
             conn.close()
 
     def init_db(self):
-        """Initialize telemetry and memories tables if they do not exist."""
+        """Create missing tables and upgrade older ones, all or nothing."""
         conn = self.get_connection()
         try:
             if check_schema_version(conn, self.db_path) == SCHEMA_VERSION:
                 # The version is written last, so the schema is complete. Even no-op DDL needs
                 # write access, which would make a read-only project unsearchable.
                 return
+            # sqlite3 opens no transaction for DDL by itself: without this a failure would leave half an upgrade.
+            conn.execute("BEGIN IMMEDIATE")
+            if check_schema_version(conn, self.db_path) == SCHEMA_VERSION:
+                return  # another process finished the upgrade while this one waited for the lock
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS memory_os_telemetry (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -183,6 +250,8 @@ class MemoryOS:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_run ON memory_os_telemetry(run_id)")
             
             # Graph Nodes
+            # Version 3: id is always the primary key.
+            has_old_nodes = _set_aside_old_graph_nodes(conn)
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS graph_nodes (
                     id TEXT PRIMARY KEY,
@@ -198,13 +267,8 @@ class MemoryOS:
                     last_accessed TEXT DEFAULT ''
                 )
             """)
-            existing_graph_node_cols = {
-                row[1] for row in conn.execute("PRAGMA table_info(graph_nodes)").fetchall()
-            }
-            if "access_count" not in existing_graph_node_cols:
-                conn.execute("ALTER TABLE graph_nodes ADD COLUMN access_count INTEGER DEFAULT 0")
-            if "last_accessed" not in existing_graph_node_cols:
-                conn.execute("ALTER TABLE graph_nodes ADD COLUMN last_accessed TEXT DEFAULT ''")
+            if has_old_nodes:
+                _copy_old_graph_nodes(conn)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_graph_nodes_type ON graph_nodes(type)")
             
             # Graph Nodes FTS
@@ -218,6 +282,7 @@ class MemoryOS:
                 )
             """)
             
+            conn.execute("INSERT INTO graph_nodes_fts(graph_nodes_fts) VALUES('rebuild')")
             conn.execute("""
                 CREATE TRIGGER IF NOT EXISTS graph_nodes_ai AFTER INSERT ON graph_nodes BEGIN
                     INSERT INTO graph_nodes_fts(rowid, id, type, summary)
@@ -354,17 +419,7 @@ class MemoryOS:
         """Insert or update a node in the graph index."""
         conn = self.get_connection()
         try:
-            conn.execute("""
-                INSERT INTO graph_nodes (id, type, summary, status, freshness, trust, tags)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    type = excluded.type,
-                    summary = excluded.summary,
-                    status = excluded.status,
-                    freshness = excluded.freshness,
-                    trust = excluded.trust,
-                    tags = excluded.tags
-            """, (node_id, node_type, summary, status, freshness, trust, tags))
+            conn.execute(UPSERT_GRAPH_NODE, (node_id, node_type, summary, status, freshness, trust, tags))
             conn.commit()
         finally:
             conn.close()

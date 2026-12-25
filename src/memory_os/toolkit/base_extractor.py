@@ -146,7 +146,9 @@ class DocumentIngestor:
             logger.warning("Validation warnings/errors after sync:\n" + "\n".join(errors))
             
         logger.info("Syncing memories to SQLite search index...")
-        repo.sync_sqlite()
+        db_only = repo.sync_sqlite()
         logger.info("SQLite search index synced successfully.")
+        if db_only.count:
+            logger.warning(f"Kept {db_only.count} row(s) that exist only in the database; 'memory_os sync' lists them.")
         
         return True

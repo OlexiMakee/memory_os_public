@@ -50,11 +50,32 @@ def cmd_sync(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     from memory_os.core.storage import FileSystemMemoryStorage
     
     repo = MemoryRepository(FileSystemMemoryStorage(), config)
-    repo.sync_graph_nodes()
-    if getattr(args, "json", False):
-        print(json.dumps({"ok": True}))
-    else:
-        print("Graph nodes successfully synced to SQLite FTS5.")
+    db_only = repo.sync_sqlite(delete_db_only=args.delete_db_only)
+    ok = args.delete_db_only or not db_only.count
+    if args.json:
+        print_json({
+            "ok": ok,
+            "db_only": {"nodes": db_only.nodes, "edges": db_only.edges},
+            "db_only_deleted": args.delete_db_only,
+        })
+        return 0 if ok else 1
+
+    for node in db_only.nodes:
+        print(f"  node {node['id']} ({node['type']}): {node['summary']}", file=sys.stderr)
+    for edge in db_only.edges:
+        print(f"  edge {edge['source']} --{edge['type']}--> {edge['target']}", file=sys.stderr)
+    found = f"{len(db_only.nodes)} node(s) and {len(db_only.edges)} edge(s) that exist only in the database"
+    if not ok:
+        print(
+            f"Error: found {found} (listed above). They were kept; everything in the JSONL files is synced. "
+            "Write back the ones you need ('memory_os memory write --id ...', 'memory_os edge add'), "
+            "then run 'memory_os sync --delete-db-only' to delete the rest.",
+            file=sys.stderr,
+        )
+        return 1
+    if db_only.count:
+        print(f"Deleted {found}.")
+    print("Graph nodes and edges successfully synced to SQLite FTS5.")
     return 0
 
 def cmd_compress(args: argparse.Namespace, config: MemoryOSConfig) -> int:

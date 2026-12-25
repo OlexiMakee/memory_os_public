@@ -38,6 +38,7 @@ if _env_file.exists():
 
 from memory_os import MemoryOSConfig
 from memory_os.core.exceptions import ConfigInvalidError, SchemaVersionError
+from memory_os.core.index_sync import index_is_stale
 from memory_os.core.run_context import current_run_id
 
 
@@ -119,7 +120,7 @@ def main() -> int:
     try:
         code = args.func(args, config)
         sys.stdout.flush()
-        return code
+        return code or int(index_is_stale())
     except SchemaVersionError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
