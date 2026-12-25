@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
 import tomllib
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +91,8 @@ def test_server_honours_config_and_space(project: Path, tmp_path: Path) -> None:
     custom.write_text(json.dumps({"memory_dir": "other", "db_path": "other/memory_os.db"}), encoding="utf-8")
     options = ["--config", str(custom), "--space", "team"]
     cli(*options, "memory", "write", "--id", "fact:team", "--type", "fact", "--summary", SUMMARY, cwd=tmp_path)
+    with closing(sqlite3.connect(project / "other" / "team" / "memory_os.db")) as db:
+        assert db.execute("SELECT count(*) FROM graph_nodes WHERE id = 'fact:team'").fetchone() == (1,)
 
     replies, _ = talk(
         [sys.executable, "-m", "memory_os", *options, "mcp", "serve", "--write"],
