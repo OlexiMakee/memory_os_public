@@ -131,8 +131,10 @@ def cmd_mcp(args: argparse.Namespace, config: MemoryOSConfig) -> int:
     elif args.mcp_action == "audit":
         result = mcp_adapter.audit()
     else:  # serve
-        result = mcp_adapter.serve(dry_run=not args.write)
-    print(json.dumps(result, indent=2))
+        result = mcp_adapter.serve(config, dry_run=not args.write)
+    # A real server owns stdout: anything there that is not a protocol message breaks the client.
+    serving = args.mcp_action == "serve" and args.write
+    print(json.dumps(result, indent=2), file=sys.stderr if serving else sys.stdout)
     return 0 if result.get("ok", True) else 1
 
 def cmd_run(args: argparse.Namespace, config: MemoryOSConfig) -> int:

@@ -29,7 +29,7 @@ def test_install_mcp_claude_creates_and_merges_existing_servers(tmp_path: Path):
     data = json.loads(existing_cfg.read_text(encoding="utf-8"))
     assert "other-tool" in data["mcpServers"]
     assert data["mcpServers"]["memory-os"]["command"] == "/usr/bin/python3"
-    assert data["mcpServers"]["memory-os"]["args"][-1] == "mcp"
+    assert data["mcpServers"]["memory-os"]["args"][-3:] == ["mcp", "serve", "--write"]
 
 
 def test_install_mcp_cursor_dry_run_does_not_write(tmp_path: Path):
