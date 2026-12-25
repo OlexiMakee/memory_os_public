@@ -44,6 +44,10 @@ class MemorySearcher:
         if not isinstance(self.codebase_adapter, CodebaseDomainAdapter):
             raise TypeError("codebase domain adapter must be a CodebaseDomainAdapter")
 
+    def _graph_dir(self, root: Path) -> Path:
+        # The project's own folder depends on config and space; the other roots use the standard layout.
+        return self.config.memory_dir if root == self.config.root_dir else root / "memory"
+
     def _load_nodes(self) -> list[dict[str, Any]]:
         roots = getattr(self.config, "memory_roots", [self.config.root_dir])
         seen_ids: set[str] = set()
@@ -51,7 +55,7 @@ class MemorySearcher:
 
         for idx, root in enumerate(roots):
             scope = "local" if idx == 0 else ("global" if root == Path.home() / ".memory_os" else "project")
-            nodes_path = root / "memory" / "nodes.jsonl"
+            nodes_path = self._graph_dir(root) / "nodes.jsonl"
             if nodes_path.exists():
                 nodes = self.storage.load_jsonl(nodes_path)
                 for n in nodes:
@@ -105,7 +109,7 @@ class MemorySearcher:
         roots = getattr(self.config, "memory_roots", [self.config.root_dir])
         all_edges: list[dict[str, Any]] = []
         for root in roots:
-            edges_path = root / "memory" / "edges.jsonl"
+            edges_path = self._graph_dir(root) / "edges.jsonl"
             if edges_path.exists():
                 all_edges.extend(self.storage.load_jsonl(edges_path))
         internal_edges = self.storage.load_jsonl(self.config.internal_memory_dir / "edges.jsonl")

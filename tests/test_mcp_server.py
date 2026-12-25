@@ -95,7 +95,9 @@ def test_server_honours_config_and_space(project: Path, tmp_path: Path) -> None:
         [request(1, "tools/call", name="search_memory", arguments={"query": "сховища"})],
         cwd=tmp_path,
     )
-    assert tool_result(replies[1])["results"][0]["id"] == "fact:team"
+    found = {n["id"] for n in tool_result(replies[1])["results"]}
+    assert "fact:team" in found
+    assert "fact:vault" not in found
 
 
 @pytest.mark.parametrize("client", ["claude", "cursor"])
